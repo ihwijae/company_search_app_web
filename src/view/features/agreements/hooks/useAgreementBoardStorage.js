@@ -15,6 +15,11 @@ const DEFAULT_FILTERS = {
   sortOrder: 'savedAtDesc',
 };
 
+const hasNoticeChanged = (previous, next) => previous != null && (
+  previous.noticeNo !== (next.noticeNo || '')
+  || previous.noticeTitle !== (next.noticeTitle || '')
+);
+
 export default function useAgreementBoardStorage({
   ownerId,
   ownerDisplayLabel,
@@ -79,11 +84,15 @@ export default function useAgreementBoardStorage({
   const [loadError, setLoadError] = React.useState('');
   const [loadRootPath, setLoadRootPath] = React.useState('');
   const [activeAgreementPath, setActiveAgreementPath] = React.useState('');
+  const savedNoticeRef = React.useRef(null);
   const smsUpdatingPathsRef = React.useRef(new Set());
 
   const buildAgreementSnapshot = React.useCallback(() => {
     const rangeId = selectedRangeOption?.key || '';
     const shouldKeepBidAmount = usesBidAmountLimit(ownerId, rangeId);
+    const resetSmsStatus = hasNoticeChanged(savedNoticeRef.current, { noticeNo, noticeTitle });
+    const nextSmsStatus = !resetSmsStatus && String(smsStatus || '').trim().toLowerCase() === 'sent' ? 'sent' : 'pending';
+    const nextSmsCompletedAt = resetSmsStatus ? '' : (smsCompletedAt || '');
     return {
       meta: {
         ownerId,
@@ -99,8 +108,8 @@ export default function useAgreementBoardStorage({
         noticeTitle: noticeTitle || '',
         savedById: currentUserId || '',
         savedByName: currentUserName || currentUserId || '',
-        smsStatus: String(smsStatus || '').trim().toLowerCase() === 'sent' ? 'sent' : 'pending',
-        smsCompletedAt: smsCompletedAt || '',
+        smsStatus: nextSmsStatus,
+        smsCompletedAt: nextSmsCompletedAt,
       },
       payload: {
         ownerId,
@@ -121,8 +130,8 @@ export default function useAgreementBoardStorage({
         noticeDate: noticeDate || '',
         savedById: currentUserId || '',
         savedByName: currentUserName || currentUserId || '',
-        smsStatus: String(smsStatus || '').trim().toLowerCase() === 'sent' ? 'sent' : 'pending',
-        smsCompletedAt: smsCompletedAt || '',
+        smsStatus: nextSmsStatus,
+        smsCompletedAt: nextSmsCompletedAt,
         bidDeadline: bidDeadline || '',
         regionDutyRate: regionDutyRate || '',
         participantLimit: participantLimit || safeGroupSize,
@@ -199,9 +208,14 @@ export default function useAgreementBoardStorage({
 
   const handleSaveAgreement = React.useCallback(async () => {
     const payload = buildAgreementSnapshot();
+    const resetSmsStatus = hasNoticeChanged(savedNoticeRef.current, payload.payload);
     try {
       const result = await agreementBoardClient.save(payload);
       if (!result?.success) throw new Error(result?.message || '저장 실패');
+      savedNoticeRef.current = { noticeNo: payload.payload.noticeNo, noticeTitle: payload.payload.noticeTitle };
+      if (resetSmsStatus && typeof onUpdateBoard === 'function') {
+        onUpdateBoard({ smsStatus: 'pending', smsCompletedAt: '' });
+      }
       if (result?.data?.path) {
         const savedPath = result.data.path;
         const savedMeta = result?.data?.meta || {};
@@ -227,7 +241,7 @@ export default function useAgreementBoardStorage({
     } catch (err) {
       showHeaderAlert(err?.message || '협정 저장 실패');
     }
-  }, [buildAgreementSnapshot, showHeaderAlert]);
+  }, [buildAgreementSnapshot, onUpdateBoard, showHeaderAlert]);
 
   const applySmsStatusResult = React.useCallback((targetPath, nextMeta, resolvedStatus, syncBoard) => {
     if (syncBoard && typeof onUpdateBoard === 'function') {
@@ -261,13 +275,18 @@ export default function useAgreementBoardStorage({
   const handleSetSmsStatus = React.useCallback(async (nextStatus = 'sent') => {
     try {
       let targetPath = String(activeAgreementPath || '').trim();
-      if (!targetPath) {
-        const saveResult = await agreementBoardClient.save(buildAgreementSnapshot());
+      const snapshot = buildAgreementSnapshot();
+      if (!targetPath || hasNoticeChanged(savedNoticeRef.current, snapshot.payload)) {
+        const saveResult = await agreementBoardClient.save(snapshot);
         if (!saveResult?.success || !saveResult?.data?.path) {
           throw new Error(saveResult?.message || '협정 저장 실패');
         }
         targetPath = saveResult.data.path;
         setActiveAgreementPath(targetPath);
+        savedNoticeRef.current = { noticeNo: snapshot.payload.noticeNo, noticeTitle: snapshot.payload.noticeTitle };
+        if (typeof onUpdateBoard === 'function') {
+          onUpdateBoard({ smsStatus: snapshot.payload.smsStatus, smsCompletedAt: snapshot.payload.smsCompletedAt });
+        }
       }
 
       const resolvedStatus = await persistSmsStatus(targetPath, nextStatus, true);
@@ -275,7 +294,7 @@ export default function useAgreementBoardStorage({
     } catch (err) {
       showHeaderAlert(err?.message || '문자전송 상태 변경 실패');
     }
-  }, [activeAgreementPath, buildAgreementSnapshot, persistSmsStatus, showHeaderAlert]);
+  }, [activeAgreementPath, buildAgreementSnapshot, onUpdateBoard, persistSmsStatus, showHeaderAlert]);
 
   const handleSetLoadItemSmsStatus = React.useCallback(async (path, nextStatus = 'sent') => {
     const targetPath = String(path || '').trim();
@@ -333,6 +352,7 @@ export default function useAgreementBoardStorage({
 
   const clearSmsTracking = React.useCallback(() => {
     setActiveAgreementPath('');
+    savedNoticeRef.current = null;
     if (typeof onUpdateBoard === 'function') {
       onUpdateBoard({
         smsStatus: 'pending',
@@ -382,6 +402,7 @@ export default function useAgreementBoardStorage({
         ? snapshot.technicianEntriesByTarget
         : {},
     };
+    savedNoticeRef.current = { noticeNo: next.noticeNo, noticeTitle: next.noticeTitle };
     if (typeof onUpdateBoard === 'function') onUpdateBoard({ ...next, _skipFileTypeReset: true });
     if (typeof markSkipAssignmentSync === 'function') markSkipAssignmentSync();
     if (Array.isArray(snapshot.groupAssignments)) setGroupAssignments(snapshot.groupAssignments);
@@ -453,6 +474,7 @@ export default function useAgreementBoardStorage({
       if (!result?.success) throw new Error(result?.message || '삭제 실패');
       if (String(activeAgreementPath || '') === String(path || '')) {
         setActiveAgreementPath('');
+        savedNoticeRef.current = null;
         if (typeof onUpdateBoard === 'function') {
           onUpdateBoard({ smsStatus: 'pending', smsCompletedAt: '' });
         }
