@@ -137,6 +137,11 @@ export function appendLhManagementPages(pdf, model, fonts) {
   creditTable.cell(model.missing.length ? '-' : numeric(model.creditSubtotal, 4), creditX, top, 520 - (creditX - left), 24, { strong: true });
   top -= 24;
   creditTable.cell('총합계', left, top, creditX - left, 26);
-  creditTable.cell(model.totalScore == null ? '-' : `${numeric(model.financialSubtotal, 4)} + ${numeric(model.creditSubtotal, 4)} = ${numeric(model.totalScore)}`, creditX, top, 520 - (creditX - left), 26, { size: documentFontSize(8.5), strong: true });
+  const hasMixedMethods = companies.some((company) => company.method === 'composite')
+    && companies.some((company) => company.method === 'credit');
+  const totalText = model.totalScore == null ? '-' : hasMixedMethods
+    ? `${numeric(model.financialSubtotal, 4)} + ${numeric(model.creditSubtotal, 4)} = ${numeric(model.totalScore)}`
+    : numeric(model.totalScore);
+  creditTable.cell(totalText, creditX, top, 520 - (creditX - left), 26, { size: documentFontSize(8.5), strong: true });
   if (model.missing.length) creditTable.write('※ 작성 중: 경영상태 평가정보와 참여비율을 확인해 주세요.', left, top - 46, documentFontSize(9));
 }
