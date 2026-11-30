@@ -169,6 +169,7 @@ const industryToLabel = (type) => {
 
 export default function CandidatesModal({
   open,
+  sessionId = null,
   onClose,
   ownerId = 'LH',
   menuKey = '',
@@ -357,7 +358,6 @@ export default function CandidatesModal({
         }
       }
       attachBeforeUnload(win);
-      try { win.focus(); } catch {}
     }
   }, [attachBeforeUnload, portalContainer]);
 
@@ -384,6 +384,16 @@ export default function CandidatesModal({
       closeWindow();
     }
   }, [open, ensureWindow, closeWindow]);
+
+  // Placement marker updates must not activate the popup. Each explicit open
+  // request has a new sessionId, including when the window is already open.
+  useEffect(() => {
+    if (!open) return;
+    const win = popupRef.current;
+    if (win && !win.closed) {
+      try { win.focus(); } catch {}
+    }
+  }, [open, sessionId]);
 
   useEffect(() => {
     if (!open) return;

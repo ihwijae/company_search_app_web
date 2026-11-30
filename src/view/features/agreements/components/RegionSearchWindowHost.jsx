@@ -15,15 +15,11 @@ export default function RegionSearchWindowHost() {
     return null;
   }
 
-  const handleClose = () => {
-    closeRegionSearch();
-  };
-
   return (
     <CandidatesModal
       {...state.props}
       open={state.open}
-      onClose={handleClose}
+      onClose={closeRegionSearch}
     />
   );
 }
