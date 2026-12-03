@@ -30,9 +30,14 @@ export default function useBoardRegionSearch({ buildRegionSearchPayload, groupAs
     }
   }, [boardPlacedCompanyKeys]);
 
-  return useCallback(() => {
+  return useCallback((searchMode = 'region') => {
     const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     sessionRef.current = sessionId;
-    openRegionSearch({ ...buildRegionSearchPayload(), boardPlacedCompanyKeys, sessionId });
+    openRegionSearch({
+      ...buildRegionSearchPayload(),
+      searchMode: searchMode === 'performance' ? 'performance' : 'region',
+      boardPlacedCompanyKeys,
+      sessionId,
+    });
   }, [buildRegionSearchPayload, boardPlacedCompanyKeys]);
 }

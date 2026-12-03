@@ -32,7 +32,9 @@ export function buildInitialRegionSearchParams({
 }
 
 export async function fetchRegionCandidates(context, requestParams) {
-  const filterByRegion = !!requestParams.filterByRegion && requestParams.dutyRegions?.length > 0;
+  const isPerformanceSearch = context.searchMode === 'performance';
+  const hasDutyRegions = requestParams.dutyRegions?.length > 0;
+  const filterByRegion = !isPerformanceSearch && !!requestParams.filterByRegion && hasDutyRegions;
   const response = await fetchAgreementCandidates({
     ownerId: context.ownerId,
     menuKey: context.menuKey,
@@ -45,13 +47,19 @@ export async function fetchRegionCandidates(context, requestParams) {
     perfectPerformanceAmount: Number(context.perfectPerformanceAmount) > 0
       ? String(context.perfectPerformanceAmount) : requestParams.baseAmount,
     perfectPerformanceBasis: context.perfectPerformanceBasis,
-    dutyRegions: filterByRegion ? requestParams.dutyRegions : [],
+    // Performance companies still need the notice's region condition for the
+    // single-bid evaluation, even though we fetch outside that region.
+    dutyRegions: (isPerformanceSearch || filterByRegion) ? requestParams.dutyRegions : [],
     excludeSingleBidEligible: requestParams.excludeSingleBidEligible,
     filterByRegion,
     evaluationDate: context.noticeDate,
   });
   if (!response?.success) throw new Error(response?.message || '후보 요청 실패');
-  return enrichRegionCandidates(response.data || []);
+  const items = response.data || [];
+  const candidates = isPerformanceSearch && hasDutyRegions
+    ? items.filter((candidate) => candidate.regionOk === false)
+    : items;
+  return enrichRegionCandidates(candidates);
 }
 
 export function parseRegionCandidateNumber(value) {
@@ -254,7 +262,7 @@ export function computeRegionCandidateShares(list, ratioBase) {
   });
 }
 
-export function filterRegionCandidates(computed, { params, onlyLatest = false, excluded = new Set(), searchQuery = '', managerQuery = '' }) {
+export function filterRegionCandidates(computed, { params, searchMode = 'region', onlyLatest = false, excluded = new Set(), searchQuery = '', managerQuery = '' }) {
   const toFloat = (s) => {
     const t = String(s ?? '').trim();
     if (!t) return null;
@@ -274,7 +282,11 @@ export function filterRegionCandidates(computed, { params, onlyLatest = false, e
     if (excluded.has(c.id)) return false;
     if (params.excludeSingleBidEligible && c.singleBidEligible && !c.wasAlwaysIncluded) return false;
     if (onlyLatest && !c.isLatest) return false;
-    if (params.filterByRegion && Array.isArray(params.dutyRegions) && params.dutyRegions.length > 0 && c.regionOk === false && !c.wasAlwaysIncluded) return false;
+    if (Array.isArray(params.dutyRegions) && params.dutyRegions.length > 0) {
+      if (searchMode === 'performance') {
+        if (c.regionOk !== false) return false;
+      } else if (params.filterByRegion && c.regionOk === false && !c.wasAlwaysIncluded) return false;
+    }
     if (min !== null && (c._pct === null || c._pct < min)) return false;
     if (max !== null && (c._pct === null || c._pct > max)) return false;
     if (hasQuery) {

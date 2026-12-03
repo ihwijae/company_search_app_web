@@ -6795,6 +6795,12 @@ export default function AgreementBoardWindow({
                     지역사 찾기
                   </button>
                 </div>
+                <div className="excel-field-block size-xs">
+                  <span className="field-label">실적사(대표사)</span>
+                  <button type="button" className="excel-btn excel-btn-performance" onClick={() => handleOpenRegionSearch('performance')}>
+                    실적사 찾기
+                  </button>
+                </div>
               </div>
 
               <div className="header-stack stack-amount">

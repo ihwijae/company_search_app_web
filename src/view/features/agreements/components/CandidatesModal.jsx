@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AmountInput from '../../../../components/AmountInput.jsx';
+import CandidateSearchSummary from './CandidateSearchSummary.jsx';
+import './CandidateSearch.css';
 import { getRegionCompanyKey } from '../../../../shared/agreements/placement/regionImport.js';
 import { copyDocumentStyles } from '../../../../utils/windowBridge.js';
 import {
@@ -170,6 +172,7 @@ const industryToLabel = (type) => {
 export default function CandidatesModal({
   open,
   sessionId = null,
+  searchMode = 'region',
   onClose,
   ownerId = 'LH',
   menuKey = '',
@@ -199,6 +202,8 @@ export default function CandidatesModal({
   onApply,
   readOnly = false,
 }) {
+  const isPerformanceSearch = searchMode === 'performance';
+  const searchTitle = isPerformanceSearch ? '실적사 찾기' : '지역사 찾기';
   const boardPlacedCompanyKeySet = useMemo(() => new Set(boardPlacedCompanyKeys), [boardPlacedCompanyKeys]);
   const popupRef = useRef(getStoredRegionWindow());
   const [portalContainer, setPortalContainer] = useState(() => getStoredPortalContainer());
@@ -329,7 +334,7 @@ export default function CandidatesModal({
       const child = window.open('', 'company-search-candidates', features);
       if (!child) return;
       popupRef.current = child;
-      child.document.title = '지역사 찾기';
+      child.document.title = searchTitle;
       child.document.body.style.margin = '0';
       child.document.body.style.background = '#f3f4f6';
       child.document.body.innerHTML = '';
@@ -359,7 +364,7 @@ export default function CandidatesModal({
       }
       attachBeforeUnload(win);
     }
-  }, [attachBeforeUnload, portalContainer]);
+  }, [attachBeforeUnload, portalContainer, searchTitle]);
 
   const normalizedOwnerId = String(ownerId || '').toUpperCase();
   const isPpsOwner = usesPpsCriteria(normalizedOwnerId);
@@ -399,8 +404,8 @@ export default function CandidatesModal({
     if (!open) return;
     const win = popupRef.current;
     if (!win || win.closed || !win.document) return;
-    try { win.document.title = '지역사 찾기'; } catch {}
-  }, [open]);
+    try { win.document.title = searchTitle; } catch {}
+  }, [open, searchTitle]);
 
 const industryToLabel = (type) => {
   const upper = String(type || '').toLowerCase();
@@ -419,6 +424,7 @@ const industryToLabel = (type) => {
     ratioBaseAmount, bidRate, adjustmentRate, defaultExcludeSingle]);
 
   const initKey = JSON.stringify({
+    searchMode,
     ownerId,
     menuKey,
     entryAmount,
@@ -435,6 +441,15 @@ const industryToLabel = (type) => {
     fileType,
   });
   const didInitFetch = useRef(false);
+  const fetchSequenceRef = useRef(0);
+  useEffect(() => {
+    setSortKey(isPerformanceSearch ? 'perf5y' : 'share');
+    setSortDir('desc');
+  }, [isPerformanceSearch]);
+  useEffect(() => () => {
+    // Ignore responses from a previous search mode or a closed window.
+    fetchSequenceRef.current += 1;
+  }, [open, initKey]);
   const ratioLabel = showTenderFields ? '투찰금액(지분 기준)' : '시공비율 기준금액';
   const displayEntryAmountRaw = formatAmount(params.entryAmount || entryAmount);
   const displayEntryAmount = hasEntryLimit
@@ -709,16 +724,20 @@ const industryToLabel = (type) => {
   };
 
   const runFetch = async (overrideParams = null) => {
+    const fetchSequence = ++fetchSequenceRef.current;
     const requestParams = overrideParams ? { ...overrideParams } : { ...params };
     setLoading(true); setError(''); setList([]);
     try {
       const enriched = await fetchRegionCandidates({
         ownerId, menuKey, rangeId, fileType, entryMode, estimatedAmount,
-        perfectPerformanceAmount, perfectPerformanceBasis, noticeDate,
+        perfectPerformanceAmount, perfectPerformanceBasis, noticeDate, searchMode,
       }, requestParams);
-      setList(enriched);
-    } catch (e) { setError(String(e.message || e)); }
-    finally { setLoading(false); }
+      if (fetchSequence === fetchSequenceRef.current) setList(enriched);
+    } catch (e) {
+      if (fetchSequence === fetchSequenceRef.current) setError(String(e.message || e));
+    } finally {
+      if (fetchSequence === fetchSequenceRef.current) setLoading(false);
+    }
   };
 
   const toggle = (set, id) => {
@@ -771,8 +790,8 @@ const industryToLabel = (type) => {
   }, [open, showTenderFields, params.baseAmount, params.bidRate, params.adjustmentRate, params.bidAmount, bidTouched, baseAmount, bidRate, adjustmentRate]);
 
   const filtered = useMemo(() => filterRegionCandidates(computed, {
-    params, onlyLatest, excluded, searchQuery, managerQuery,
-  }), [computed, params, excluded, onlyLatest, searchQuery, managerQuery]);
+    params, searchMode, onlyLatest, excluded, searchQuery, managerQuery,
+  }), [computed, params, searchMode, excluded, onlyLatest, searchQuery, managerQuery]);
 
   const sorted = useMemo(() => sortRegionCandidates(filtered, sortKey, sortDir), [filtered, sortDir, sortKey]);
 
@@ -831,7 +850,7 @@ const industryToLabel = (type) => {
   if (!open || !portalContainer) return null;
 
   return createPortal(
-    <div className="candidates-window">
+    <div className={`candidates-window candidate-search candidate-search--${isPerformanceSearch ? 'performance' : 'region'}`}>
       {toast && (
         <div
           className="candidates-toast"
@@ -872,9 +891,16 @@ const industryToLabel = (type) => {
       <header className="candidates-window__header">
         <div className="candidates-window__header-details">
           <div className="header-title-line">
-            <h2>지역사 찾기</h2>
+            <h2>{searchTitle}</h2>
+            <CandidateSearchSummary
+              candidates={sorted}
+              placedCompanyKeys={boardPlacedCompanyKeySet}
+              dutyRegions={params.dutyRegions || []}
+              loading={loading}
+              isPerformanceSearch={isPerformanceSearch}
+            />
             <div className="candidates-window__header-meta">
-              <span><strong>공고명</strong> {details.title || '-'}</span>
+              <span className="candidate-search__notice-title" title={details.title || '-'}><strong>공고명</strong><span>{details.title || '-'}</span></span>
               <span><strong>공고번호</strong> {details.noticeNo || '-'}</span>
               <span><strong>공종</strong> {details.industryLabel || '-'}</span>
               {details.noticeDate && (
@@ -890,11 +916,6 @@ const industryToLabel = (type) => {
               )}
             </div>
           </div>
-          <p>
-            {readOnlyMode
-              ? `총 ${summary.total}개`
-              : `총 ${summary.total}개 · 선택 ${summary.pinned} · 제외 ${summary.excluded}`}
-          </p>
           {loading && <span className="candidates-window__loading">검색 중…</span>}
         </div>
         <div className="candidates-window__header-actions">
@@ -904,8 +925,9 @@ const industryToLabel = (type) => {
           <button className="btn-muted" onClick={handleClose}>닫기</button>
         </div>
       </header>
-      <div className="candidates-window__content" style={{ display: 'grid', gridTemplateColumns: '260px minmax(0, 1fr)', gap: 16, padding: '14px 18px 18px' }}>
+      <div className="candidates-window__content">
         <div className="panel candidates-window__filters" style={{ padding: 12, fontSize: 14 }}>
+          <div className="candidate-search__section-heading"><h3>검색 조건</h3></div>
           <div className="filter-item">
             <label>입찰참가자격금액</label>
             <AmountInput
@@ -1017,7 +1039,7 @@ const industryToLabel = (type) => {
             </div>
           </div>
           <div className="filter-item">
-            <label>의무지역({(params.dutyRegions||[]).length})</label>
+            <label>{isPerformanceSearch ? '제외할 의무지역' : '의무지역'}({(params.dutyRegions||[]).length})</label>
             <div className="chips" style={{ marginTop: 6 }}>
               {(params.dutyRegions || []).map((r) => (<span key={r} className="chip">{r}</span>))}
               {(params.dutyRegions || []).length === 0 && <span style={{ color:'#6b7280' }}>지정 안 함</span>}
@@ -1027,22 +1049,34 @@ const industryToLabel = (type) => {
             <input type="checkbox" checked={!!params.excludeSingleBidEligible} onChange={(e)=>setParams(p=>({ ...p, excludeSingleBidEligible: !!e.target.checked }))} />
             단독입찰 가능 업체 제외
           </label>
-          <label style={{ display:'inline-flex', alignItems:'center', gap:8, marginTop: 6, fontSize: 14 }}>
+          {isPerformanceSearch ? (
+            <p style={{ marginTop: 6, color: '#6b7280' }}>
+              {(params.dutyRegions || []).length > 0
+                ? '의무지역 밖의 실적사(대표사) 후보를 조회합니다. 기본 정렬은 실적 내림차순입니다.'
+                : '의무지역이 지정되지 않아 전체 지역의 업체를 조회합니다.'}
+            </p>
+          ) : <label style={{ display:'inline-flex', alignItems:'center', gap:8, marginTop: 6, fontSize: 14 }}>
             <input type="checkbox" checked={!!params.filterByRegion} onChange={(e)=>setParams(p=>({ ...p, filterByRegion: !!e.target.checked }))} />
             의무지역 충족 업체만 포함
-          </label>
+          </label>}
           <label style={{ display:'inline-flex', alignItems:'center', gap:8, marginTop: 6, fontSize: 14 }}>
             <input type="checkbox" checked={onlyLatest} onChange={(e)=>setOnlyLatest(!!e.target.checked)} />
             최신자료 업체만
           </label>
-          <div style={{ marginTop: 12 }}>
-            <button className="btn-soft" onClick={() => runFetch()} disabled={loading}>후보 검색</button>
+          <div className="candidate-search__submit" style={{ marginTop: 12 }}>
+            <button className="btn-soft" onClick={() => runFetch()} disabled={loading}>{loading ? '검색 중…' : (isPerformanceSearch ? '실적사 검색' : '지역사 검색')}</button>
             {loading && <span style={{ marginLeft: 8, color: '#6b7280' }}>검색 중…</span>}
             {error && <div className="error-message" style={{ marginTop: 8 }}>{error}</div>}
           </div>
         </div>
-        <div className="panel candidates-window__results" style={{ padding: 16, fontSize: 14, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+        <div className="panel candidates-window__results" style={{ padding: 12, fontSize: 14, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <div className="candidate-search__results-heading">
+            <div className="candidate-search__section-heading">
+              <h3>{isPerformanceSearch ? '실적사 후보' : '지역사 후보'}</h3>
+            </div>
+            <span className="candidate-search__placed-legend"><i aria-hidden="true" />초록색은 보드에 배치된 업체</span>
+          </div>
+          <div className="candidate-search__toolbar" style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
             <div style={{ color: '#6b7280' }}>
               {readOnlyMode
                 ? `총 ${summary.total}개`
@@ -1210,7 +1244,7 @@ const industryToLabel = (type) => {
                     <td>{c.manager}</td>
                     <td>{c.region}</td>
                     <td>{c.rating ? c.rating.toLocaleString() : ''}</td>
-                    <td>{c.perf5y ? c.perf5y.toLocaleString() : ''}</td>
+                    <td className="candidate-search__performance-value">{c.perf5y ? c.perf5y.toLocaleString() : ''}</td>
                     {showPossibleShareLimit && <td>{pct !== null ? pct.toFixed(2) : '-'}</td>}
                     <td style={{ textAlign: 'left', fontSize: 13 }}>
                       <div className="details-actions" style={{ justifyContent: 'flex-start', gap: 4, rowGap: 4 }}>
@@ -1322,7 +1356,12 @@ const industryToLabel = (type) => {
                   </tr>
                 );})}
                 {(sorted || []).length === 0 && (
-                  <tr><td colSpan={showPossibleShareLimit ? 7 : 6} style={{ textAlign:'center', color:'#6b7280', padding: 16 }}>{loading ? '로딩 중…' : '결과 없음'}</td></tr>
+                  <tr><td colSpan={showPossibleShareLimit ? 7 : 6} style={{ textAlign:'center', color:'#6b7280', padding: 16 }}>
+                    <div className="candidate-search__empty" role="status">
+                      <strong>{loading ? `${searchTitle} 검색 중입니다` : '검색 조건에 맞는 업체가 없습니다'}</strong>
+                      <span>{loading ? '공고 구간에 맞춰 평가정보를 확인하고 있습니다.' : (error ? '검색 요청에 실패했습니다. 오류 내용을 확인한 뒤 다시 검색해 주세요.' : '업체명, 담당자 또는 가능지분 조건을 조정해 보세요.')}</span>
+                    </div>
+                  </td></tr>
                 )}
               </tbody>
             </table>
