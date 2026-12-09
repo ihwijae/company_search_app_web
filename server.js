@@ -1,7 +1,11 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+// Local secrets are server-only. Explicit process environment takes precedence.
+const localEnvPath = path.join(__dirname, '.env.bid-notices.local');
+if (fs.existsSync(localEnvPath)) process.loadEnvFile(localEnvPath);
 const { getSessionFromRequest } = require('./api/_lib/auth-store');
+const { startScheduler } = require('./api/_lib/bid-notices/service');
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 4173);
@@ -186,4 +190,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[server] http://${HOST}:${PORT}`);
+  startScheduler();
 });

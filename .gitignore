@@ -33,3 +33,6 @@ backend/python/.venv/
 backend/python/data/
 __pycache__/
 *.py[cod]
+
+# Contains the public-data service credential in the saved account screen.
+/입찰조회/나라장터api.pdf

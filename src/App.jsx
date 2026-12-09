@@ -9,7 +9,7 @@ import SettingsPage from './view/features/settings/pages/SettingsPage.jsx';
 import RecordsPage from './view/features/records/pages/RecordsPage.jsx';
 import RecordsEditorPage from './view/features/records/pages/RecordsEditorPage.jsx';
 import MailAutomationPage from './view/features/mail/pages/MailAutomationPage.jsx';
-import AutoAgreementPage from './view/features/auto/pages/AutoAgreementPage.jsx';
+import BidNoticesPage from './view/features/bid-notices/pages/BidNoticesPage.jsx';
 import KakaoSendPage from './view/features/kakao/pages/KakaoSendPage.jsx';
 import LHUnder50Page from './view/features/agreements/pages/LHUnder50Page.jsx';
 import LH50To100Page from './view/features/agreements/pages/LH50To100Page.jsx';
@@ -213,7 +213,8 @@ export default function App() {
       Screen = BidResultPage;
       break;
     case '/auto-agreement':
-      Screen = AutoAgreementPage;
+    case '/bid-notices':
+      Screen = BidNoticesPage;
       break;
     case '/company-notes':
       Screen = CompanyNotesPage;

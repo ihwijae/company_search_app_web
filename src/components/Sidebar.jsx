@@ -2,7 +2,6 @@ import React from 'react';
 import excelIcon from '../assets/excel.png';
 import mmsIcon from '../assets/mms.png';
 import emailIcon from '../assets/email.png';
-import autoIcon from '../assets/auto.png';
 import exchangeIcon from '../assets/교환.png';
 import kakaoIcon from '../assets/kakao.png';
 import notesIcon from '../assets/특이사항아이콘.png';
@@ -39,6 +38,10 @@ export default function Sidebar({ active, onSelect, fileStatuses, collapsed = tr
     return () => document.removeEventListener('mousedown', onMouseDown);
   }, [authMenuOpen]);
   const handleSelect = (key) => {
+    if (key === 'bid-notices') {
+      window.location.hash = '#/bid-notices';
+      return;
+    }
     if (key === 'document-generation') {
       window.location.hash = '#/document-generation';
       return;
@@ -148,17 +151,7 @@ export default function Sidebar({ active, onSelect, fileStatuses, collapsed = tr
       icon: '📋',
     },
     { key: 'document-generation', label: '서류생성', icon: '📄' },
-    {
-      key: 'auto-agreement',
-      label: '협정 자동화',
-      icon: (
-        <img
-          src={autoIcon}
-          alt="협정 자동화"
-          style={{ width: 22, height: 22, objectFit: 'contain' }}
-        />
-      ),
-    },
+    { key: 'bid-notices', label: '입찰공고', icon: '▤' },
     {
       key: 'bid-result',
       label: '개찰결과',
