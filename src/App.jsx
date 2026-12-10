@@ -32,6 +32,8 @@ import ExcelWebEditPage from './view/features/excel-web/pages/ExcelWebEditPage.j
 import ScanArchivePage from './view/features/scan-archive/pages/ScanArchivePage.jsx';
 import DocumentGenerationPage from './view/features/document-generation/pages/DocumentGenerationPage.jsx';
 import authClient from './shared/authClient.js';
+import OnlineUsersPage from './view/features/auth/pages/OnlineUsersPage.jsx';
+import usePresenceHeartbeat from './view/features/auth/hooks/usePresenceHeartbeat.js';
 import { loadPersisted, savePersisted } from './shared/persistence.js';
 
 const LAST_ROUTE_STORAGE_KEY = 'last-route';
@@ -137,6 +139,12 @@ export default function App() {
     window.location.hash = '#/login';
   }, []);
 
+  const handleSessionExpired = React.useCallback(() => {
+    setAuthState({ checking: false, authenticated: false, user: null });
+    window.location.hash = '#/login';
+  }, []);
+  usePresenceHeartbeat(authState.authenticated, handleSessionExpired);
+
   React.useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     window.__companySearchAuth = {
@@ -155,6 +163,9 @@ export default function App() {
 
   let Screen = SearchPage;
   switch (path) {
+    case '/online-users':
+      Screen = authState.user?.role === 'admin' ? OnlineUsersPage : SearchPage;
+      break;
     case '/document-generation':
       Screen = DocumentGenerationPage;
       break;

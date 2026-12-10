@@ -38,6 +38,10 @@ export default function Sidebar({ active, onSelect, fileStatuses, collapsed = tr
     return () => document.removeEventListener('mousedown', onMouseDown);
   }, [authMenuOpen]);
   const handleSelect = (key) => {
+    if (key === 'online-users') {
+      window.location.hash = '#/online-users';
+      return;
+    }
     if (key === 'bid-notices') {
       window.location.hash = '#/bid-notices';
       return;
@@ -167,6 +171,7 @@ export default function Sidebar({ active, onSelect, fileStatuses, collapsed = tr
     { key: 'upload', label: '업로드', icon: '📂' },
     { key: 'scan-archive', label: '스캔본', icon: '🗂️' },
     { key: 'settings', label: '설정', icon: '⚙️' },
+    ...(currentUser?.role === 'admin' ? [{ key: 'online-users', label: '현재 접속자', icon: '👥' }] : []),
   ];
 
   const item = (key, label, icon) => (

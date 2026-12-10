@@ -5,6 +5,7 @@ const path = require('path');
 const localEnvPath = path.join(__dirname, '.env.bid-notices.local');
 if (fs.existsSync(localEnvPath)) process.loadEnvFile(localEnvPath);
 const { getSessionFromRequest } = require('./api/_lib/auth-store');
+const { startHistoryCleanup } = require('./api/_lib/auth-history-worker');
 const { startScheduler } = require('./api/_lib/bid-notices/service');
 
 const HOST = process.env.HOST || '127.0.0.1';
@@ -191,4 +192,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`[server] http://${HOST}:${PORT}`);
   startScheduler();
+  startHistoryCleanup();
 });

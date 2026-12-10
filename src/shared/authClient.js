@@ -4,12 +4,27 @@ async function requestJson(url, options = {}) {
   const response = await fetch(url, options);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload?.message || `Request failed: ${response.status}`);
+    const error = new Error(payload?.message || `Request failed: ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }
 
 const authClient = {
+  async heartbeat() {
+    return requestJson('/api/auth?action=heartbeat', { method: 'POST' });
+  },
+
+  async getOnlineUsers() {
+    return requestJson('/api/auth?action=online-users', { cache: 'no-store' });
+  },
+
+  async getAuthHistory({ userId = '', page = 1 } = {}) {
+    const params = new URLSearchParams({ action: 'history', userId, page: String(page) });
+    return requestJson(`/api/auth?${params}`, { cache: 'no-store' });
+  },
+
   async getSession() {
     return requestJson('/api/auth?action=session');
   },

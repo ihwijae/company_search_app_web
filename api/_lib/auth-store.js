@@ -116,6 +116,7 @@ function createSession(user) {
       mustChangePassword: Boolean(normalizedUser.mustChangePassword),
     },
     createdAt: now,
+    lastSeenAt: now,
     expiresAt: now + SESSION_TTL_MS,
   });
   return { sessionId, maxAgeMs: SESSION_TTL_MS };
@@ -124,6 +125,18 @@ function createSession(user) {
 function invalidateSession(sessionId) {
   if (!sessionId) return;
   sessions.delete(sessionId);
+}
+
+function touchSession(sessionId, now = Date.now()) {
+  const session = sessions.get(sessionId);
+  if (!session || session.expiresAt <= now) return false;
+  session.lastSeenAt = now;
+  return true;
+}
+
+function listSessions() {
+  cleanupExpiredSessions();
+  return Array.from(sessions.values());
 }
 
 function getSessionFromRequest(req) {
@@ -199,6 +212,8 @@ module.exports = {
   SESSION_TTL_MS,
   createSession,
   invalidateSession,
+  touchSession,
+  listSessions,
   getSessionFromRequest,
   setSessionCookie,
   clearSessionCookie,
