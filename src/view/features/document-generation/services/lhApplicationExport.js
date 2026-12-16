@@ -1,4 +1,5 @@
 import { normalizeDocumentFont } from '../../../../shared/documents/documentTypography.js';
+import majorMaterialsClient from '../../../../shared/majorMaterialsClient.js';
 
 const fontUrls = {
   pretendard: [new URL('../../../../assets/fonts/Pretendard-Regular.ttf', import.meta.url), new URL('../../../../assets/fonts/Pretendard-Bold.ttf', import.meta.url)],
@@ -25,14 +26,23 @@ export async function createApplicationPdfBytes(model, { allowIncomplete = false
   return createLhApplicationPdf(model, { ...fonts, allowIncomplete });
 }
 
-export async function createSubmissionPdfBytes(applicationBytes, overviewModel, { fontFamily } = {}) {
-  const fonts = await loadFonts(fontFamily);
-  const { createLhSubmissionPdf } = await import('../../../../shared/documents/lhOverviewPdf.js');
-  return createLhSubmissionPdf(applicationBytes, overviewModel, { ...fonts, allowIncomplete: true });
+export async function createMajorMaterialsPlan(inputs, { fontFamily } = {}) {
+  const [fonts, settings, { createLhMajorMaterialsPdf }] = await Promise.all([
+    loadFonts(fontFamily),
+    majorMaterialsClient.load(),
+    import('../../../../shared/documents/lhMajorMaterialsPdf.js'),
+  ]);
+  return createLhMajorMaterialsPdf(inputs, settings.items, fonts);
 }
 
-export function downloadApplicationPdf(bytes, model, { includeOverview = false, draft = false } = {}) {
-  const suffix = includeOverview ? `신청서_자기평가표${draft ? '_작성중' : ''}` : '적격심사신청서';
+export async function createSubmissionPdfBytes(applicationBytes, overviewModel, { fontFamily, majorMaterialsBytes } = {}) {
+  const fonts = await loadFonts(fontFamily);
+  const { createLhSubmissionPdf } = await import('../../../../shared/documents/lhOverviewPdf.js');
+  return createLhSubmissionPdf(applicationBytes, overviewModel, { ...fonts, allowIncomplete: true, majorMaterialsBytes });
+}
+
+export function downloadApplicationPdf(bytes, model, { includeOverview = false, includeMajorMaterials = false, draft = false } = {}) {
+  const suffix = includeOverview ? `신청서_자기평가표${includeMajorMaterials ? '_주요자재' : ''}${draft ? '_작성중' : ''}` : '적격심사신청서';
   const filename = `${String(model.noticeNo || model.noticeTitle || 'LH').replace(/[\\/:*?"<>|]/g, '-').slice(0, 150)}_${suffix}.pdf`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
   const link = document.createElement('a');

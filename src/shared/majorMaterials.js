@@ -5,6 +5,13 @@ export const MAJOR_MATERIAL_GROUPS = [
 
 export const MAX_MAJOR_MATERIAL_SUPPLIERS = 4;
 
+export const MAJOR_MATERIAL_PLAN_TITLE = '주요 마감자재 선정(변경) 계획서';
+
+export function supportsMajorMaterialPlan(scope) {
+  return scope?.ownerId === 'LH' && scope.reviewType === 'qualification' && scope.industry === 'eung'
+    && ['lh-under50', 'lh-50to100'].includes(scope.rangeId);
+}
+
 // Initial supplier rows from 서류양식/주요 마감자재 선정 계획서.pdf.
 // Each category owns separate rows so later changes can differ by material.
 const TEMPLATE_SUPPLIERS = [

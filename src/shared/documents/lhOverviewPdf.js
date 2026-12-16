@@ -92,7 +92,9 @@ export async function createLhOverviewPdf(model, { regularFontBytes, boldFontByt
 export async function createLhSubmissionPdf(applicationBytes, overviewModel, options) {
   const overviewBytes = await createLhOverviewPdf(overviewModel, options);
   const pdf = await PDFDocument.create();
-  for (const bytes of [applicationBytes, overviewBytes]) {
+  const documents = [applicationBytes, overviewBytes];
+  if (options?.majorMaterialsBytes) documents.push(options.majorMaterialsBytes);
+  for (const bytes of documents) {
     const source = await PDFDocument.load(bytes);
     for (const page of await pdf.copyPages(source, source.getPageIndices())) pdf.addPage(page);
   }
