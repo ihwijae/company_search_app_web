@@ -255,13 +255,7 @@ export default function App() {
   }
 
   if (authState.checking) {
-    return (
-      <main className="login-page">
-        <section className="login-card">
-          <h1>세션 확인 중...</h1>
-        </section>
-      </main>
-    );
+    return <LoginPage checking />;
   }
 
   if (!authState.authenticated) {
