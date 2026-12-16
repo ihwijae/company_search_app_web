@@ -121,7 +121,7 @@ const sanitizeAttachments = async (attachments = []) => {
   return resolved.filter(Boolean);
 };
 
-const sendWithTransporter = async (transporter, message = {}) => {
+const sendWithTransporter = async (transporter, message = {}, envelopeRecipients) => {
   const fromAddress = sanitizeString(message.from);
   const toAddress = sanitizeString(message.to || fromAddress);
   if (!fromAddress) throw new Error('발신 이메일 주소를 입력해 주세요.');
@@ -134,12 +134,37 @@ const sendWithTransporter = async (transporter, message = {}) => {
     text: message.text ? String(message.text) : '',
     html: message.html ? String(message.html) : undefined,
   };
-  const attachments = await sanitizeAttachments(message.attachments);
+  let attachments;
+  try {
+    attachments = await sanitizeAttachments(message.attachments);
+    if (envelopeRecipients && (!attachments.length || attachments.length !== message.attachments.length)) {
+      throw new Error('첨부파일을 확인할 수 없습니다. 파일을 다시 첨부해 주세요.');
+    }
+  } catch (error) {
+    error.beforeSmtp = true;
+    throw error;
+  }
+  if (envelopeRecipients) payload.envelope = { from: fromAddress, to: envelopeRecipients };
   if (attachments.length) {
     payload.attachments = attachments;
   }
   return transporter.sendMail(payload);
 };
+
+async function sendTrackedMail(connection, message, envelopeRecipients) {
+  let transporter;
+  try {
+    transporter = createTransporter(connection);
+  } catch (error) {
+    error.beforeSmtp = true;
+    throw error;
+  }
+  try {
+    return await sendWithTransporter(transporter, message, envelopeRecipients);
+  } finally {
+    transporter.close();
+  }
+}
 
 async function sendTestMail(payload = {}) {
   const transporter = createTransporter(payload.connection || {});
@@ -205,4 +230,6 @@ async function sendBulkMail(payload = {}) {
 module.exports = {
   sendTestMail,
   sendBulkMail,
+  sendTrackedMail,
+  cleanupStoredAttachments,
 };

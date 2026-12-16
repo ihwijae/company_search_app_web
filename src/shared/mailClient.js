@@ -40,15 +40,11 @@ const mailClient = {
     });
   },
 
-  async sendBatch(payload) {
-    const api = getElectronMailApi();
-    if (typeof api?.sendBatch === 'function') {
-      return api.sendBatch(payload);
-    }
-    return requestJson('/api/mail?action=send-batch', {
+  async deliveryRequest(action, payload) {
+    return requestJson(`/api/mail?action=${action}`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ payload: payload || {} }),
+      body: JSON.stringify({ payload }),
     });
   },
 

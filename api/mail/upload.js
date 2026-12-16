@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { readJsonBody } = require('../_lib/http');
 const { ROOTS, ensureDir, sanitizeFileName, writeBinaryFile } = require('../_lib/local-storage');
 
@@ -15,7 +16,7 @@ module.exports = async function handler(req, res) {
     const fileName = sanitizeFileName(body?.fileName || 'attachment');
     const fileBase64 = String(body?.fileBase64 || '').trim();
     const contentType = String(body?.contentType || 'application/octet-stream').trim();
-    const pathname = `${Date.now()}-${fileName}`;
+    const pathname = `${Date.now()}-${randomUUID()}-${fileName}`;
 
     if (!fileBase64) {
       throw new Error('file payload is required');

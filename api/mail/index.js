@@ -1,5 +1,6 @@
 const { sendJson, allowMethods, readJsonBody } = require('../_lib/http');
-const { sendTestMail, sendBulkMail } = require('../../src/main/features/mail/smtpService.js');
+const { sendTestMail } = require('../../src/main/features/mail/smtpService.js');
+const { getDeliveryStatuses, sendDelivery, resolveDelivery } = require('../_lib/mail-dispatch/service');
 
 function getAction(req) {
   const url = new URL(req.url, 'http://localhost');
@@ -19,9 +20,15 @@ module.exports = async function handler(req, res) {
       const result = await sendTestMail(body?.payload || {});
       return sendJson(res, 200, { success: true, data: result });
     }
-    if (action === 'send-batch') {
-      const results = await sendBulkMail(body?.payload || {});
-      return sendJson(res, 200, { success: true, results });
+    const payload = body?.payload || {};
+    if (action === 'delivery-status' && Array.isArray(payload.targets)) {
+      return sendJson(res, 200, { results: await getDeliveryStatuses(payload) });
+    }
+    if (action === 'send-delivery' && payload.message && Array.isArray(payload.message.attachments)) {
+      return sendJson(res, 200, await sendDelivery(payload));
+    }
+    if (action === 'resolve-delivery' && payload.target) {
+      return sendJson(res, 200, { deliveries: await resolveDelivery(payload) });
     }
     return sendJson(res, 400, { success: false, message: 'Invalid action' });
   } catch (error) {

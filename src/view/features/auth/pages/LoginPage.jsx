@@ -34,7 +34,7 @@ export default function LoginPage({ onLoginSuccess = null }) {
       <section className="login-card">
         <p className="login-card__eyebrow">Company Search</p>
         <h1>로그인</h1>
-        <p className="login-card__description">관리자 계정으로 로그인해 주세요.</p>
+        <p className="login-card__description">사용자 계정으로 로그인해 주세요.</p>
         <form className="login-form" onSubmit={handleSubmit}>
           <label>
             아이디

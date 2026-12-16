@@ -138,7 +138,7 @@
 .mail-stage .mail-list-tools .btn-soft:hover { color: #b4535f; background: #fff5f5; border-color: #f9dce1; }
 .mail-stage .mail-recipients-table { border-color: #e7ecf3; border-radius: 11px; overflow: auto; background: #fff; }
 .mail-stage :is(.mail-recipients-header, .mail-recipients-row) {
-  grid-template-columns: 36px minmax(115px, 1.15fr) minmax(255px, 2fr) minmax(145px, 1.05fr) minmax(95px, .9fr) 78px 52px;
+  grid-template-columns: 36px minmax(115px, 1.15fr) minmax(255px, 2fr) minmax(145px, 1.05fr) minmax(95px, .9fr) 126px 52px;
   min-width: 970px;
   gap: 10px;
   padding: 13px 12px;
@@ -198,12 +198,6 @@
 .mail-addressbook-modal .mail-template-preview > p { margin: 0; color: #6b7e98; font-size: 14px; line-height: 1.8; }
 .mail-addressbook-modal .mail-template-preview > p strong { display: inline-block; margin-right: 9px; color: #33465f; }
 .mail-addressbook-modal .mail-template-preview__body { padding: 20px; border-color: #e5ebf3; border-radius: 12px; background: #fff; font-size: 16px; }
-.mail-progress-overlay { backdrop-filter: blur(5px); }
-.mail-progress-overlay .mail-progress-modal { padding: 28px; border: 1px solid #e5ebf3; border-radius: 18px; background: #fff; box-shadow: 0 24px 80px #0f172a26; }
-.mail-progress-overlay .mail-progress-modal h3 { color: #33465f; font-size: 19px; letter-spacing: -.3px; }
-.mail-progress-overlay .mail-progress-modal p { color: #7b8ba2; font-size: 15px; }
-.mail-progress-overlay .mail-progress-bar { height: 6px; background: #edf2fa; }
-.mail-progress-overlay .mail-progress-bar__value { background: #2563eb; }
 
 @media (max-width: 1400px) {
   .stage.mail-stage { padding: 16px; }
@@ -220,4 +214,18 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mail-stage * { transition: none !important; }
+}
+
+.mail-stage .mail-recipient-delivery { min-width: 0; }
+.mail-stage .mail-recipient-delivery summary { cursor: pointer; max-width: 100%; }
+.mail-stage .mail-recipient-delivery summary::after { content: '▾'; }
+.mail-stage .mail-recipient-delivery details[open] summary::after { content: '▴'; }
+.mail-stage .mail-recipient-delivery ul { margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.mail-stage .mail-recipient-delivery li { margin-bottom: 6px; font-size: 12px; }
+.mail-stage .mail-recipient-delivery small { display: block; }
+.mail-stage .mail-recipient-delivery button { margin: 3px 3px 0 0; }
+.mail-stage .mail-recipient-status--completed { background: #effaf5; border-color: #d1eee0; color: #338264; }
+.mail-stage .mail-recipient-status--failed { background: #fff3f4; border-color: #f8dbe0; color: #b8596c; }
+.mail-stage .mail-recipient-status--unknown, .mail-stage .mail-recipient-status--partial {
+  background: #fffaeb; border-color: #f5e2a9; color: #875b15;
 }

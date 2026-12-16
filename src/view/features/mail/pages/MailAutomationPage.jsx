@@ -9,9 +9,12 @@ import { loadPersisted, savePersisted } from '../../../../shared/persistence.js'
 import mailAddressBookClient from '../../../../shared/mailAddressBookClient.js';
 import mailClient from '../../../../shared/mailClient.js';
 import { copyDocumentStyles } from '../../../../utils/windowBridge.js';
+import useMailDispatch from '../hooks/useMailDispatch.js';
+import { DELIVERY_LABELS, summarizeDeliveries } from '../services/deliveryStatus.js';
 import useVendorFolders from '../hooks/useVendorFolders.js';
 import VendorFolderDialog from '../components/VendorFolderDialog.jsx';
 import MailIcon from '../components/MailIcon.jsx';
+import MailProgressDialog from '../components/MailProgressDialog.jsx';
 import MailAddressBookWindow from '../components/MailAddressBookWindow.jsx';
 import { getAssignedRecipients, getLoadedSmtpProfile, normalizeMailVendorName as normalizeVendorName } from '../services/recipientAssignment.js';
 import { buildProjectFolderPlan } from '../services/vendorFolders.js';
@@ -351,7 +354,7 @@ const EMPTY_MAIL_STATE = {
   includeGlobalRecipients: false,
 };
 
-const makeSmtpProfileId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const makeLocalId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const MAIL_OWNER_OPTIONS = [
   { id: 'LH', label: '한국토지주택공사' },
   { id: 'EX', label: '한국도로공사' },
@@ -400,7 +403,8 @@ function MailAutomationPageInner() {
   const vendorFolders = useVendorFolders(showStatusMessage);
   const [folderDialogOpen, setFolderDialogOpen] = React.useState(false);
   const [activeMenu, setActiveMenu] = React.useState('mail');
-  const [ownerId, setOwnerId] = React.useState('');
+  const [ownerId, setOwnerId] = React.useState(initialDraft.ownerId || '');
+  const [deliveryDraftId, setDeliveryDraftId] = React.useState(() => initialDraft.deliveryDraftId || makeLocalId());
   const [excelFile, setExcelFile] = React.useState(null);
   const [folderSourceFileName, setFolderSourceFileName] = React.useState('');
   const [projectInfo, setProjectInfo] = React.useState(() => (
@@ -436,12 +440,10 @@ function MailAutomationPageInner() {
   const [addressBookOpen, setAddressBookOpen] = React.useState(false);
   const [addressBookTargetId, setAddressBookTargetId] = React.useState(null);
   const [selectedAddressBookIds, setSelectedAddressBookIds] = React.useState([]);
-  const [sending, setSending] = React.useState(false);
   const [includeGlobalRecipients, setIncludeGlobalRecipients] = React.useState(() => Boolean(initialDraft.includeGlobalRecipients));
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const [previewData, setPreviewData] = React.useState({ subject: '', html: '', text: '' });
   const [addressBookQuery, setAddressBookQuery] = React.useState('');
-  const [progressModal, setProgressModal] = React.useState({ open: false, total: 0, processed: 0, complete: false });
   const addressBookPopupRef = React.useRef(getStoredAddressBookWindow());
   const [addressBookPortalContainer, setAddressBookPortalContainer] = React.useState(null);
   const persistedSmtpProfiles = React.useMemo(() => {
@@ -450,7 +452,7 @@ function MailAutomationPageInner() {
     return stored
       .map((profile) => {
         if (!profile || typeof profile !== 'object') return null;
-        const id = profile.id || makeSmtpProfileId();
+        const id = profile.id || makeLocalId();
         return {
           id,
           name: profile.name || profile.label || profile.senderEmail || `프로필-${id}`,
@@ -554,6 +556,8 @@ function MailAutomationPageInner() {
   React.useEffect(() => {
     const payload = {
       projectInfo,
+      ownerId,
+      deliveryDraftId,
       recipients: serializeRecipientsForPersist(recipients),
       subjectTemplate,
       bodyTemplate,
@@ -569,6 +573,8 @@ function MailAutomationPageInner() {
     savePersisted(MAIL_DRAFT_STORAGE_KEY, payload);
   }, [
     projectInfo,
+    ownerId,
+    deliveryDraftId,
     recipients,
     subjectTemplate,
     bodyTemplate,
@@ -1005,7 +1011,13 @@ function MailAutomationPageInner() {
     if (!descriptors.length) return;
     setRecipients((prev) => prev.map((item) => {
       if (item.id !== id) return item;
-      const next = [...(item.attachments || []), ...descriptors];
+      const added = [...descriptors];
+      const restored = (item.attachments || []).map((attachment) => {
+        if (attachment.file || attachment.path || attachment.pathname) return attachment;
+        const match = added.findIndex((file) => file.name === attachment.name);
+        return match === -1 ? attachment : added.splice(match, 1)[0];
+      });
+      const next = [...restored, ...added];
       return { ...item, attachments: next };
     }));
     if (event.target) event.target.value = '';
@@ -1326,7 +1338,7 @@ function MailAutomationPageInner() {
       return;
     }
 
-    const newId = makeSmtpProfileId();
+    const newId = makeLocalId();
     setSmtpProfiles((prev) => ([...prev, { ...profileData, id: newId }]));
     setSelectedSmtpProfileId(newId);
     setSmtpProfileName(trimmed);
@@ -1386,6 +1398,7 @@ function MailAutomationPageInner() {
     setExcelFile(null);
     setFolderSourceFileName('');
     setProjectInfo({ ...DEFAULT_PROJECT_INFO });
+    setDeliveryDraftId(makeLocalId());
     setRecipients([]);
     setVendorAmounts({});
     setVendorWorkers({});
@@ -1487,122 +1500,49 @@ function MailAutomationPageInner() {
     return addresses.join(', ');
   }, [includeGlobalRecipients, globalRecipientAddresses]);
 
-  const handleSendAll = React.useCallback(async () => {
-    if (sending) return;
-    if (!ensureOwnerSelected()) return;
-    const ready = recipients.filter((item) => (
-      sanitizeRecipientContacts(item.recipientContacts, item).some((contact) => trimValue(contact.email))
-      && Array.isArray(item.attachments)
-      && item.attachments.length > 0
-    ));
-    if (!ready.length) {
-      notify({ type: 'warning', message: '발송 대상이 없습니다. 이메일과 첨부를 확인해 주세요.' });
-      return;
-    }
+  const deliveryProject = ownerId ? {
+    owner: ownerId,
+    number: projectInfo.announcementNumber === DEFAULT_PROJECT_INFO.announcementNumber
+      ? '' : projectInfo.announcementNumber,
+    draft: deliveryDraftId,
+  } : null;
+  const deliveryTargets = recipients
+    .filter((recipient) => sanitizeRecipientContacts(recipient.recipientContacts, recipient)
+      .some((contact) => trimValue(contact.email)))
+    .map((recipient) => ({
+      recipientId: recipient.id,
+      vendorName: recipient.vendorName,
+      to: buildRecipientHeader(recipient),
+    }));
+  const prepareDeliveryMessage = async (recipient, target, smtpConfig) => {
+    const context = buildRecipientContext(recipient);
+    const subject = replaceTemplateTokens(subjectTemplate || '', context).trim() || `${context.announcementName || '입찰'} 안내`;
+    const html = replaceTemplateTokens(bodyTemplate || '', context).trim();
+    const plainText = stripHtmlTags(html) || buildFallbackText(context);
+    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    const attachments = await Promise.all(recipient.attachments.map(attachmentToPayload));
+    return {
+      ...target,
+      from: smtpConfig.senderEmail,
+      fromName: smtpConfig.senderName,
+      replyTo: smtpConfig.replyTo || undefined,
+      subject,
+      text: `${plainText}\n\n발송 시각: ${timestamp}`,
+      html: html || undefined,
+      attachments,
+    };
+  };
 
-    let smtpConfig;
-    try {
-      smtpConfig = resolveSmtpConfig();
-    } catch (error) {
-      showStatusMessage(error?.message || 'SMTP 설정을 확인해 주세요.', { type: 'error' });
-      return;
-    }
-
-    const readyIds = new Set(ready.map((item) => item.id));
-    setProgressModal({ open: true, total: ready.length, processed: 0, complete: false });
-    setRecipients((prev) => prev.map((item) => (readyIds.has(item.id) ? { ...item, status: '발송 중' } : item)));
-    setSending(true);
-    showStatusMessage(`총 ${ready.length}건 발송을 시작합니다...`);
-
-    try {
-      const delayMs = Math.max(0, Number(sendDelay) || 0) * 1000;
-      const results = [];
-      let processed = 0;
-
-      for (const recipient of ready) {
-        const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 16);
-        const context = buildRecipientContext(recipient);
-        const resolvedSubject = replaceTemplateTokens(subjectTemplate || '', context).trim() || `${context.announcementName || '입찰'} 안내`;
-        const resolvedBodyHtml = replaceTemplateTokens(bodyTemplate || '', context).trim();
-        const plainText = stripHtmlTags(resolvedBodyHtml) || buildFallbackText(context);
-        const recipientAddress = buildRecipientHeader(recipient);
-        const attachments = (await Promise.all((recipient.attachments || []).map(attachmentToPayload))).filter(Boolean);
-        const message = {
-          recipientId: recipient.id,
-          to: recipientAddress,
-          from: smtpConfig.senderEmail,
-          fromName: smtpConfig.senderName,
-          replyTo: smtpConfig.replyTo || undefined,
-          subject: resolvedSubject,
-          text: `${plainText}\n\n발송 시각: ${timestamp}`,
-          html: resolvedBodyHtml || undefined,
-          attachments,
-        };
-
-        try {
-          const response = await mailClient.sendBatch({
-            connection: smtpConfig.connection,
-            messages: [message],
-            delayMs: 0,
-          });
-          const result = Array.isArray(response?.results) && response.results.length
-            ? response.results[0]
-            : { success: Boolean(response?.success), recipientId: recipient.id };
-          results.push(result);
-          processed += 1;
-          setRecipients((prev) => prev.map((item) => (
-            item.id === recipient.id ? { ...item, status: result.success ? '완료' : '실패' } : item
-          )));
-          setProgressModal((prev) => ({ ...prev, processed, complete: false }));
-          showStatusMessage(
-            result.success
-              ? `${processed}/${ready.length}건 완료: ${recipient.vendorName || recipient.email || '업체'}`
-              : `${processed}/${ready.length}건 실패: ${recipient.vendorName || recipient.email || '업체'} (${result.error || '발송 실패'})`,
-            { type: result.success ? 'success' : 'warning' },
-          );
-        } catch (error) {
-          console.error('[mail] send item failed', error);
-          const failed = {
-            success: false,
-            recipientId: recipient.id,
-            to: recipientAddress,
-            error: error?.message || '발송 실패',
-          };
-          results.push(failed);
-          processed += 1;
-          setRecipients((prev) => prev.map((item) => (
-            item.id === recipient.id ? { ...item, status: '실패' } : item
-          )));
-          setProgressModal((prev) => ({ ...prev, processed, complete: false }));
-          showStatusMessage(`${processed}/${ready.length}건 실패: ${recipient.vendorName || recipient.email || '업체'} (${failed.error})`, { type: 'warning' });
-        }
-
-        if (delayMs > 0 && processed < ready.length) {
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-      }
-
-      setProgressModal((prev) => ({ ...prev, processed, complete: true }));
-      const successCount = results.filter((item) => item.success).length;
-      const failures = results.filter((item) => !item.success);
-      const failCount = failures.length;
-      if (failCount > 0) {
-        const reason = failures[0]?.error || '원인을 확인해 주세요.';
-        console.error('[mail] 일부 발송 실패', failures);
-        showStatusMessage(`발송 완료: 성공 ${successCount}건 / 실패 ${failCount}건 (예: ${reason})`, { type: 'warning' });
-      } else {
-        showStatusMessage(`발송 완료: 성공 ${successCount}건`, { type: 'success' });
-      }
-    } catch (error) {
-      console.error('[mail] send batch failed', error);
-      setRecipients((prev) => prev.map((item) => (readyIds.has(item.id) ? { ...item, status: '실패' } : item)));
-      setProgressModal((prev) => ({ ...prev, processed: 0, complete: true }));
-      showStatusMessage(error?.message || '메일 발송 중 오류가 발생했습니다.', { type: 'error' });
-    } finally {
-      setSending(false);
-      setTimeout(() => setProgressModal({ open: false, total: 0, processed: 0, complete: false }), 800);
-    }
-  }, [sending, ensureOwnerSelected, recipients, resolveSmtpConfig, subjectTemplate, bodyTemplate, buildRecipientContext, buildFallbackText, sendDelay, buildRecipientHeader, notify, showStatusMessage]);
+  const { sending, progress, deliveryRows, sendPending, resolveDelivery } = useMailDispatch({
+    project: deliveryProject,
+    targets: deliveryTargets,
+    recipients,
+    resolveSmtpConfig,
+    prepareDeliveryMessage,
+    sendDelay,
+    confirm,
+    showStatusMessage,
+  });
 
   const handleTestMail = React.useCallback(async () => {
     if (!ensureOwnerSelected()) return;
@@ -1893,7 +1833,7 @@ function MailAutomationPageInner() {
                   </button>
                   <button type="button" className="btn-soft" onClick={handleAddRecipient}><MailIcon name="plus" size={15} />업체 추가</button>
                   <button type="button" className="btn-soft" onClick={handleKeepAssignedRecipients}>작업할업체만남기기</button>
-                  <button type="button" className="btn-primary" onClick={handleSendAll} disabled={sending || !ownerId}><MailIcon name="send" size={15} />{sending ? '발송 중...' : '전체 발송'}</button>
+                  <button type="button" className="btn-primary" onClick={sendPending} disabled={sending || !ownerId}><MailIcon name="send" size={15} />{sending ? '발송 중...' : '전체 발송'}</button>
                 </div>
               </header>
 
@@ -1914,6 +1854,9 @@ function MailAutomationPageInner() {
                   {recipients.length ? recipients.map((recipient) => {
                     const recipientContacts = sanitizeRecipientContacts(recipient.recipientContacts, recipient);
                     const deliverableCount = recipientContacts.filter((contact) => trimValue(contact.email)).length;
+                    const deliveries = deliveryRows[recipient.id]?.deliveries || [];
+                    const status = summarizeDeliveries(deliveries);
+                    const statusLabel = deliveries.length ? DELIVERY_LABELS[status] : (recipient.status === '완료' ? '이전 완료' : '대기');
                     return (
                     <div key={recipient.id} className="mail-recipients-row">
                       <span>{recipient.id}</span>
@@ -1987,7 +1930,9 @@ function MailAutomationPageInner() {
                     <span className="mail-recipient-attachments">
                       <div className="mail-recipient-attachments__list">
                         {recipient.attachments.length ? recipient.attachments.map((file, index) => (
-                          <span key={`${recipient.id}-${index}`} className="mail-recipient-attachment-chip">{file.name || file}</span>
+                          <span key={`${recipient.id}-${index}`} className="mail-recipient-attachment-chip">
+                            {file.name || file}{!file.file && !file.path && !file.pathname && ' (다시 첨부)'}
+                          </span>
                         )) : <span className="mail-recipient-attachment-empty">첨부 없음</span>}
                       </div>
                       <div className="mail-recipient-attachments__buttons">
@@ -2004,9 +1949,27 @@ function MailAutomationPageInner() {
                         onChange={(event) => handleAttachmentChange(recipient.id, event)}
                       />
                     </span>
-                    <span className={`mail-recipient-status mail-recipient-status--${recipient.status}`}>
-                      {recipient.status}
-                    </span>
+                    <div className="mail-recipient-delivery">
+                      {deliveries.some(({ status: addressStatus }) => addressStatus !== 'pending') ? (
+                        <details>
+                          <summary className={`mail-recipient-status mail-recipient-status--${status}`}>{statusLabel}</summary>
+                          <ul>
+                            {deliveries.map((delivery) => (
+                              <li key={delivery.address}>
+                                <span>{delivery.address} · {DELIVERY_LABELS[delivery.status]}</span>
+                                {delivery.error && <small>{delivery.error}</small>}
+                                {delivery.status === 'unknown' && (
+                                  <div>
+                                    <button type="button" className="btn-sm btn-soft" disabled={sending} onClick={() => resolveDelivery(recipient, delivery, 'completed')}>발송 확인</button>
+                                    <button type="button" className="btn-sm btn-soft" disabled={sending} onClick={() => resolveDelivery(recipient, delivery, 'failed')}>미발송 확인</button>
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : <span className="mail-recipient-status">{statusLabel}</span>}
+                    </div>
                     <span className="mail-recipient-actions-cell">
                       <button type="button" className="btn-sm btn-muted" onClick={() => handleRemoveRecipient(recipient.id)}>삭제</button>
                     </span>
@@ -2046,20 +2009,7 @@ function MailAutomationPageInner() {
       {addressBookOpen && addressBookPortalContainer
         ? createPortal(addressBookWindowContent, addressBookPortalContainer)
         : null}
-      {progressModal.open && (
-        <div className="mail-progress-overlay" role="presentation">
-          <div className="mail-progress-modal" role="dialog" aria-modal="true">
-            <h3>메일 발송 중</h3>
-            <p>{progressModal.complete ? '발송 정리 중입니다...' : `총 ${progressModal.total}건 중 ${progressModal.processed}건 진행`}</p>
-            <div className="mail-progress-bar">
-              <div
-                className="mail-progress-bar__value"
-                style={{ width: progressModal.total ? `${Math.min(100, (progressModal.processed / progressModal.total) * 100)}%` : '5%' }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {progress && <MailProgressDialog {...progress} />}
     </div>
   );
 }
