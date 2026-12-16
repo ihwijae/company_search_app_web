@@ -47,6 +47,7 @@ async function verifyPlan(initial, current) {
   const plan = await createLhMajorMaterialsPdf(inputs, current, fonts);
   assert.equal(plan.pageCount, 1);
   const [text] = await pageTexts(plan.bytes);
+  assert.match(text.replace(/\s+/gu, ' '), /참여하는 검증전기, 검증구성사는 당해지구/u);
   for (const value of ['검증용 전기공사', '검증전기', '김대표', '이대표', '2026 년 12 월 16 일', '스위치류', '콘센트류', '선정업체 사용 확약서', '새 주소', '추가한 업체']) {
     assert.ok(text.includes(value), `Expected ${value} in the PDF`);
   }

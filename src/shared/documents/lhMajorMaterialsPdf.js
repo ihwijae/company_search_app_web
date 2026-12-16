@@ -135,7 +135,7 @@ function drawTable(page, groups, top, { bold, regular }) {
 
 function drawPledge(pdf, page, tableBottom, { noticeTitle, companyNames, companies, writtenDate }, fonts) {
   const { regular, bold } = fonts;
-  const paragraph = `${noticeTitle} 입찰(적격심사)에 참여하는 시공사(${companyNames})는 당해지구 「주요 마감자재 선정계획서」상의 자재 선정업체를 공사의 책임있는 사유 또는 부도·파산, 자재품귀, 수급·생산불능, 품질기준 미충족 등 기타 천재지변에 준하는 등의 불가항력의 경우를 제외하고, 반드시 사용할 것을 확약합니다.`;
+  const paragraph = `${noticeTitle} 입찰(적격심사)에 참여하는 ${companyNames}는 당해지구 「주요 마감자재 선정계획서」상의 자재 선정업체를 공사의 책임있는 사유 또는 부도·파산, 자재품귀, 수급·생산불능, 품질기준 미충족 등 기타 천재지변에 준하는 등의 불가항력의 경우를 제외하고, 반드시 사용할 것을 확약합니다.`;
   const lines = wrap(paragraph, regular, 10, 456);
   const signatures = companies.map(({ name, representative }) => ({
     company: wrap(`시공사 : ${name || '(미입력)'}`, bold, 9.5, 146),
