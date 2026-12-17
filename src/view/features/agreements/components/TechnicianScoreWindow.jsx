@@ -1,5 +1,7 @@
 import React from 'react';
 
+const normalizeCompanySearch = (value) => String(value || '').replace(/\s+/g, '').toLowerCase();
+
 export default function TechnicianScoreWindow({
   technicianTarget,
   technicianTargetOptions = [],
@@ -18,6 +20,17 @@ export default function TechnicianScoreWindow({
   careerOptions = [],
   managementOptions = [],
 }) {
+  const [companyQuery, setCompanyQuery] = React.useState('');
+  const searchTerm = normalizeCompanySearch(companyQuery);
+  const targetKey = `${technicianTarget.groupIndex}:${technicianTarget.slotIndex}`;
+  const matchingOptions = searchTerm
+    ? technicianTargetOptions.filter((option) => normalizeCompanySearch(option.companyName).includes(searchTerm))
+    : technicianTargetOptions;
+  const currentOption = searchTerm && !matchingOptions.some((option) => option.key === targetKey)
+    ? technicianTargetOptions.find((option) => option.key === targetKey)
+    : null;
+  const noMatches = Boolean(searchTerm) && matchingOptions.length === 0;
+
   return (
     <div style={{ height: '100%', background: '#f8fafc', color: '#0f172a', display: 'flex', flexDirection: 'column' }}>
       <div style={{
@@ -37,20 +50,34 @@ export default function TechnicianScoreWindow({
       </div>
       <div style={{ padding: 16, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, maxWidth: '100%' }}>
+            <input
+              type="search"
+              className="filter-input"
+              aria-label="업체명 검색"
+              placeholder="업체명으로 적용 대상 검색"
+              value={companyQuery}
+              onChange={(event) => setCompanyQuery(event.target.value)}
+            />
             <span style={{ fontSize: 12, color: '#475569' }}>적용 대상</span>
             <select
               className="filter-input"
-              value={`${technicianTarget.groupIndex}:${technicianTarget.slotIndex}`}
+              aria-label="적용 대상"
+              value={targetKey}
+              disabled={noMatches}
               onChange={(event) => {
                 const [groupIndex, slotIndex] = event.target.value.split(':').map((v) => Number(v));
                 onTargetChange({ groupIndex, slotIndex });
               }}
             >
-              {technicianTargetOptions.map((option) => (
+              {currentOption && (
+                <option value={currentOption.key} disabled>현재 선택 · {currentOption.label}</option>
+              )}
+              {matchingOptions.map((option) => (
                 <option key={option.key} value={option.key}>{option.label}</option>
               ))}
             </select>
+            {noMatches && <span role="status" style={{ fontSize: 12, color: '#475569' }}>일치하는 업체가 없습니다.</span>}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ fontSize: 12, color: '#475569' }}>총점</span>

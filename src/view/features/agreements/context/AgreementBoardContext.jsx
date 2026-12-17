@@ -55,6 +55,7 @@ const initialState = {
   netCostAmount: '',
   aValue: '',
   memoHtml: '',
+  checkedCompanyKeys: [],
   smsStatus: 'pending',
   smsCompletedAt: '',
 };
@@ -276,6 +277,7 @@ const buildPersistedBoardState = (state) => ({
     : {},
   dutyRegions: Array.isArray(state?.dutyRegions) ? state.dutyRegions : [],
   alwaysInclude: Array.isArray(state?.alwaysInclude) ? state.alwaysInclude : [],
+  checkedCompanyKeys: Array.isArray(state?.checkedCompanyKeys) ? state.checkedCompanyKeys : [],
 });
 
 const equalRuleLists = (a, b) => {
@@ -406,8 +408,12 @@ export function AgreementBoardProvider({ children }) {
     const owner = String(payload.ownerId || boardState.ownerId || DEFAULT_OWNER_ID).toUpperCase();
     const fileType = payload.fileType || boardState.fileType || DEFAULT_FILE_TYPE;
     const range = payload.rangeId || boardState.rangeId || null;
+    const noticeChanged = ['noticeNo', 'noticeTitle'].some(
+      (field) => field in payload && payload[field] !== boardState[field],
+    );
     const nextState = {
       ...boardState,
+      ...(noticeChanged ? { checkedCompanyKeys: [] } : {}),
       ...payload,
       candidates: sanitizeCandidatesList(payload.candidates || []),
       ownerId: owner,
@@ -454,12 +460,22 @@ const updateBoard = React.useCallback((payload = {}) => {
           groupManagementBonus: [],
           groupQualityScores: [],
           technicianEntriesByTarget: {},
+          checkedCompanyKeys: [],
           alwaysInclude: [],
           fileType: nextFileType,
         };
       }
       return next;
     });
+  }, []);
+
+  const toggleCompanyCheck = React.useCallback((companyKey) => {
+    setBoardState((prev) => ({
+      ...prev,
+      checkedCompanyKeys: prev.checkedCompanyKeys.includes(companyKey)
+        ? prev.checkedCompanyKeys.filter((key) => key !== companyKey)
+        : [...prev.checkedCompanyKeys, companyKey],
+    }));
   }, []);
 
   const openBoardWindow = React.useCallback((payload = {}) => {
@@ -633,6 +649,7 @@ const appendCandidates = React.useCallback((entries = []) => {
     boardState,
     openBoard,
     updateBoard,
+    toggleCompanyCheck,
     appendCandidates,
     appendCandidatesFromSearch,
     removeCandidate,
@@ -641,6 +658,7 @@ const appendCandidates = React.useCallback((entries = []) => {
     boardState,
     openBoard,
     updateBoard,
+    toggleCompanyCheck,
     appendCandidates,
     appendCandidatesFromSearch,
     removeCandidate,

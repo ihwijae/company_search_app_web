@@ -12,6 +12,7 @@ export default function AgreementBoardPage() {
   const {
     boardState,
     updateBoard,
+    toggleCompanyCheck,
     appendCandidatesFromSearch,
     removeCandidate,
     closeBoard,
@@ -120,6 +121,8 @@ export default function AgreementBoardPage() {
             onAddRepresentatives={appendCandidatesFromSearch}
             onRemoveRepresentative={removeCandidate}
             onUpdateBoard={updateBoard}
+            checkedCompanyKeys={boardState.checkedCompanyKeys}
+            onToggleCompanyCheck={toggleCompanyCheck}
             noticeNo={boardState.noticeNo || ''}
             noticeTitle={boardState.noticeTitle || ''}
             noticeDate={boardState.noticeDate || ''}

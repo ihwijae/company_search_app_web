@@ -1059,6 +1059,10 @@ const buildEntryUid = (prefix, candidate, index, seen) => {
   return uid;
 };
 const buildBoardSearchKey = (groupIndex, slotIndex) => `${groupIndex}:${slotIndex}`;
+const buildCompanyCheckKey = (candidate, uid) => {
+  const bizNo = normalizeBizNo(getBizNo(candidate));
+  return bizNo ? `biz:${bizNo}` : `entry:${uid}`;
+};
 
 export default function AgreementBoardWindow({
   open,
@@ -1109,6 +1113,8 @@ export default function AgreementBoardWindow({
   netCostAmount = '',
   aValue = '',
   memoHtml = '',
+  checkedCompanyKeys = [],
+  onToggleCompanyCheck,
   smsStatus = 'pending',
   smsCompletedAt = '',
   inlineMode = false,
@@ -2276,6 +2282,7 @@ export default function AgreementBoardWindow({
     netCostAmount,
     aValue,
     memoHtml,
+    checkedCompanyKeys,
     smsStatus,
     smsCompletedAt,
     currentUserId: currentAuthUser?.id || '',
@@ -3915,6 +3922,7 @@ export default function AgreementBoardWindow({
     getCompanyName,
     getCandidateManagerName,
     buildBoardSearchKey,
+    buildCompanyCheckKey,
   });
   const {
     technicianEntries,
@@ -5206,6 +5214,7 @@ export default function AgreementBoardWindow({
     if (typeof onUpdateBoard === 'function') {
       onUpdateBoard({
         memoHtml: '',
+        checkedCompanyKeys: [],
         noticeNo: '',
         noticeTitle: '',
         noticeDate: '',
@@ -7523,6 +7532,8 @@ export default function AgreementBoardWindow({
           query={boardSearchQuery}
           onQueryChange={setBoardSearchQuery}
           matches={boardSearchMatches}
+          checkedCompanyKeys={checkedCompanyKeys}
+          onToggleCompanyCheck={onToggleCompanyCheck}
           activeKey={boardSearchActiveKey}
           currentLabel={boardSearchCurrentLabel}
           inputRef={boardSearchInputRef}

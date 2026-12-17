@@ -132,6 +132,7 @@ export default function useTechnicianScoreWorkflow({
           key: `${groupIndex}:${slotIndex}`,
           groupIndex,
           slotIndex,
+          companyName: name,
           label: `${groupIndex + 1}번 ${label}${suffix}`,
         };
       })

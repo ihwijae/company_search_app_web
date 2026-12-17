@@ -6,6 +6,7 @@ export default function useBoardSearch({
   getCompanyName,
   getCandidateManagerName,
   buildBoardSearchKey,
+  buildCompanyCheckKey,
 }) {
   const [boardSearchOpen, setBoardSearchOpen] = React.useState(false);
   const [boardSearchField, setBoardSearchField] = React.useState('name');
@@ -38,6 +39,7 @@ export default function useBoardSearch({
         if (!target || !target.toLowerCase().includes(normalizedBoardSearchQuery)) return;
         matches.push({
           key: buildBoardSearchKey(groupIndex, slotIndex),
+          companyCheckKey: buildCompanyCheckKey(candidate, uid),
           companyName,
           managerName,
         });
@@ -45,6 +47,7 @@ export default function useBoardSearch({
     });
     return matches;
   }, [
+    buildCompanyCheckKey,
     buildBoardSearchKey,
     boardSearchField,
     getCandidateManagerName,

@@ -6,6 +6,8 @@ export default function BoardSearchPopup({
   query,
   onQueryChange,
   matches,
+  checkedCompanyKeys,
+  onToggleCompanyCheck,
   activeKey,
   currentLabel,
   inputRef,
@@ -13,6 +15,8 @@ export default function BoardSearchPopup({
   onMove,
   onSelect,
 }) {
+  const checkedCompanies = new Set(checkedCompanyKeys);
+
   return (
     <div className="excel-board-search-overlay" onClick={onClose}>
       <div className="excel-board-search-modal" onClick={(event) => event.stopPropagation()}>
@@ -46,7 +50,15 @@ export default function BoardSearchPopup({
           matches.length > 0 ? (
             <ul className="excel-board-search-results" aria-label="검색 결과">
               {matches.map((match, index) => (
-                <li key={match.key}>
+                <li key={match.key} className="excel-board-search-result-row">
+                  <label className="excel-board-search-result-check">
+                    <input
+                      type="checkbox"
+                      checked={checkedCompanies.has(match.companyCheckKey)}
+                      onChange={() => onToggleCompanyCheck(match.companyCheckKey)}
+                      aria-label={`${match.companyName || '업체명 없음'} 확인`}
+                    />
+                  </label>
                   <button
                     type="button"
                     className={`excel-board-search-result${match.key === activeKey ? ' active' : ''}`}
