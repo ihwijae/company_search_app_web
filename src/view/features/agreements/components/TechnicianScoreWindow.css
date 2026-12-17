@@ -158,8 +158,9 @@
 .technician-score__reference-source {
   align-self: end;
   padding-bottom: 9px;
-  color: #52647b;
+  color: #193f76;
   font-size: 13px;
+  font-weight: 700;
 }
 
 .technician-score__total {

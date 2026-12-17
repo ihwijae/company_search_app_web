@@ -129,7 +129,7 @@ export default function useTechnicianScoreWorkflow({
   const legacyEntries = Array.isArray(savedLegacyEntries) ? savedLegacyEntries : EMPTY_ENTRIES;
   const draft = drafts[companyKey];
   const technicianEntries = draft?.entries ?? profile?.entries ?? legacyEntries;
-  const referenceDate = draft?.referenceDate ?? modalDefaultDate;
+  const referenceDate = draft?.referenceDate ?? profile?.referenceDate ?? modalDefaultDate;
   const lookupPending = lookupEnabled && !currentLookup;
   const scopeChanged = technicianModalOpen && modalScope !== scope;
   const canEdit = Boolean(industry && companyKey && technicianEnabled && !scopeChanged && !saving && !lookupPending && !currentLookup?.error);
