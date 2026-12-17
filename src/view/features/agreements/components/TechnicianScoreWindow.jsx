@@ -9,6 +9,12 @@ export default function TechnicianScoreWindow({
   onTargetChange,
   technicianScoreTotal = 0,
   technicianEditable = true,
+  technicianEvaluationEnabled = true,
+  saving = false,
+  message = '',
+  referenceDate = '',
+  onReferenceDateChange,
+  loadedReferenceDate = '',
   onAddTechnicianEntry,
   technicianEntries = [],
   onUpdateTechnicianEntry,
@@ -37,11 +43,11 @@ export default function TechnicianScoreWindow({
       <header className="technician-score__header">
         <h1>기술자점수 계산</h1>
         <div className="technician-score__actions">
-          <button type="button" className="technician-score__button technician-score__button--close" onClick={onClose}>
+          <button type="button" className="technician-score__button technician-score__button--close" onClick={onClose} disabled={saving}>
             닫기
           </button>
           <button type="button" className="technician-score__button technician-score__button--save" onClick={onSave} disabled={!technicianEditable}>
-            저장
+            {saving ? '저장 중…' : '저장'}
           </button>
         </div>
       </header>
@@ -62,7 +68,7 @@ export default function TechnicianScoreWindow({
               적용 대상
               <select
                 value={targetKey}
-                disabled={noMatches}
+                disabled={noMatches || saving}
                 onChange={(event) => {
                   const [groupIndex, slotIndex] = event.target.value.split(':').map(Number);
                   onTargetChange({ groupIndex, slotIndex });
@@ -76,6 +82,18 @@ export default function TechnicianScoreWindow({
                 ))}
               </select>
             </label>
+            <label>
+              기준일
+              <input
+                type="date"
+                value={referenceDate}
+                disabled={!technicianEditable}
+                onChange={(event) => onReferenceDateChange(event.target.value)}
+              />
+            </label>
+            {loadedReferenceDate && (
+              <span className="technician-score__reference-source">불러온 기록 기준일 {loadedReferenceDate}</span>
+            )}
             {noMatches && <span className="technician-score__search-status" role="status">일치하는 업체가 없습니다.</span>}
           </div>
           <div className="technician-score__total" role="status">
@@ -84,9 +102,10 @@ export default function TechnicianScoreWindow({
           </div>
         </div>
 
-        {!technicianEditable && (
+        {!technicianEvaluationEnabled && (
           <p className="technician-score__warning">소방 공종은 기술자점수가 평가 제외입니다.</p>
         )}
+        {message && <p className="technician-score__warning" role="status">{message}</p>}
 
         <section className="technician-score__entries">
           <div className="technician-score__entries-header">
@@ -112,6 +131,7 @@ export default function TechnicianScoreWindow({
                     <span>등급계수</span>
                     <select
                       value={entry.grade}
+                      disabled={!technicianEditable}
                       onChange={(event) => onUpdateTechnicianEntry(entry.id, 'grade', event.target.value)}
                     >
                       <option value="">등급 선택</option>
@@ -124,6 +144,7 @@ export default function TechnicianScoreWindow({
                     <span>경력계수</span>
                     <select
                       value={entry.careerCoeff}
+                      disabled={!technicianEditable}
                       onChange={(event) => onUpdateTechnicianEntry(entry.id, 'careerCoeff', event.target.value)}
                     >
                       {careerOptions.map((option) => (
@@ -135,6 +156,7 @@ export default function TechnicianScoreWindow({
                     <span>관리능력계수</span>
                     <select
                       value={entry.managementCoeff}
+                      disabled={!technicianEditable}
                       onChange={(event) => onUpdateTechnicianEntry(entry.id, 'managementCoeff', event.target.value)}
                     >
                       {managementOptions.map((option) => (
@@ -147,6 +169,7 @@ export default function TechnicianScoreWindow({
                     <input
                       inputMode="numeric"
                       value={entry.count}
+                      disabled={!technicianEditable}
                       onChange={(event) => onUpdateTechnicianEntry(entry.id, 'count', event.target.value.replace(/[^0-9]/g, ''))}
                       placeholder="인원"
                     />
@@ -155,7 +178,7 @@ export default function TechnicianScoreWindow({
                     <span className="technician-score__mobile-label">점수</span>
                     <strong>{formatTechnicianScore(computeTechnicianScore(entry))}점</strong>
                   </div>
-                  <button type="button" className="technician-score__button technician-score__button--remove" onClick={() => onRemoveTechnicianEntry(entry.id)}>
+                  <button type="button" className="technician-score__button technician-score__button--remove" onClick={() => onRemoveTechnicianEntry(entry.id)} disabled={!technicianEditable}>
                     삭제
                   </button>
                 </div>

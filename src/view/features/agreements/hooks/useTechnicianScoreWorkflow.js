@@ -1,8 +1,34 @@
 import React from 'react';
+import technicianRecordsClient from '../../../../shared/technicianRecordsClient.js';
 import {
   computeTechnicianScore,
   roundTo,
 } from '../../../../shared/agreements/calculations/technicianScore.js';
+
+const EMPTY_ENTRIES = [];
+const EMPTY_RECORDS = {};
+
+function sumTechnicianScores(entries) {
+  return entries.reduce((sum, entry) => sum + computeTechnicianScore(entry), 0);
+}
+
+function applyCompanyScores(previous, options, records, { defaultsOnly = false } = {}) {
+  let next = previous;
+  for (const { companyKey, groupIndex, slotIndex } of options) {
+    const record = records[companyKey];
+    if (!record) continue;
+    const current = previous[groupIndex]?.[slotIndex] ?? '';
+    if (defaultsOnly && (current !== '' || record.entries.length === 0)) continue;
+    const score = record.entries.length ? String(roundTo(sumTechnicianScores(record.entries), 2)) : '';
+    if (current === score) continue;
+    if (next === previous) next = previous.slice();
+    if (!next[groupIndex] || next[groupIndex] === previous[groupIndex]) {
+      next[groupIndex] = (previous[groupIndex] || []).slice();
+    }
+    next[groupIndex][slotIndex] = score;
+  }
+  return next;
+}
 
 export default function useTechnicianScoreWorkflow({
   technicianModalOpen,
@@ -14,209 +40,182 @@ export default function useTechnicianScoreWorkflow({
   getCompanyName,
   getBizNo,
   normalizeBizNo,
-  onUpdateBoard,
+  technicianEnabled,
   technicianEditable,
+  industry,
+  noticeDate,
+  noticeNo,
+  noticeTitle,
+  showHeaderAlert,
   setGroupTechnicianScores,
 }) {
-  const [technicianEntries, setTechnicianEntries] = React.useState([]);
-  const technicianEntriesByTargetRef = React.useRef({});
-  const technicianEntriesTargetKeyRef = React.useRef('0:0');
   const [technicianTarget, setTechnicianTarget] = React.useState({ groupIndex: 0, slotIndex: 0 });
+  const [drafts, setDrafts] = React.useState({});
+  const [modalDefaultDate, setModalDefaultDate] = React.useState('');
+  const [modalScope, setModalScope] = React.useState('');
+  const [lookup, setLookup] = React.useState(null);
+  const [savedProfiles, setSavedProfiles] = React.useState(null);
+  const [retry, setRetry] = React.useState(0);
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState('');
+  const inFlightSave = React.useRef(false);
+  const scope = JSON.stringify([industry, noticeDate, noticeNo, noticeTitle]);
 
-  const openTechnicianModal = React.useCallback(() => {
-    setTechnicianModalOpen(true);
-  }, [setTechnicianModalOpen]);
+  const technicianTargetOptions = React.useMemo(() => groupAssignments.flatMap((row, groupIndex) => (
+    slotLabels.map((label, slotIndex) => {
+      const uid = row?.[slotIndex];
+      const candidate = uid ? participantMap.get(uid)?.candidate : null;
+      const name = candidate ? String(getCompanyName(candidate) || '') : '';
+      const bizNo = candidate ? normalizeBizNo(getBizNo(candidate)) : '';
+      const companyKey = /^\d{10}$/.test(bizNo) ? `biz:${bizNo}` : '';
+      const key = `${groupIndex}:${slotIndex}`;
+      const legacyKey = (bizNo ? `biz:${bizNo}` : '')
+        || (candidate?.id != null && candidate.id !== '' ? `id:${candidate.id}` : '')
+        || (name.trim() ? `name:${name.trim().toLowerCase()}` : '')
+        || (uid ? `uid:${uid}` : '');
+      return { key, companyKey, legacyKey, groupIndex, slotIndex, companyName: name,
+        label: `${groupIndex + 1}번 ${label}${name ? ` - ${name}` : ''}` };
+    })
+  )), [getBizNo, getCompanyName, groupAssignments, normalizeBizNo, participantMap, slotLabels]);
 
-  const closeTechnicianModal = React.useCallback(() => {
-    setTechnicianModalOpen(false);
-  }, [setTechnicianModalOpen]);
+  const selectedOption = technicianTargetOptions.find((option) => (
+    option.groupIndex === technicianTarget.groupIndex && option.slotIndex === technicianTarget.slotIndex
+  ));
+  React.useEffect(() => {
+    if (!technicianModalOpen || selectedOption) return;
+    const first = technicianTargetOptions.find((option) => option.companyName) || technicianTargetOptions[0];
+    if (first) setTechnicianTarget({ groupIndex: first.groupIndex, slotIndex: first.slotIndex });
+  }, [selectedOption, technicianModalOpen, technicianTargetOptions]);
 
-  const addTechnicianEntry = React.useCallback(() => {
-    setTechnicianEntries((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        grade: '',
-        careerCoeff: 'none',
-        managementCoeff: 'none',
-        count: '1',
-      },
-    ]);
-  }, []);
-
-  const updateTechnicianEntry = React.useCallback((id, field, value) => {
-    setTechnicianEntries((prev) => prev.map((entry) => (
-      entry.id === id ? { ...entry, [field]: value } : entry
-    )));
-  }, []);
-
-  const removeTechnicianEntry = React.useCallback((id) => {
-    setTechnicianEntries((prev) => prev.filter((entry) => entry.id !== id));
-  }, []);
-
-  const technicianScoreTotal = React.useMemo(() => (
-    technicianEntries.reduce((sum, entry) => sum + computeTechnicianScore(entry), 0)
-  ), [technicianEntries]);
-
-  const resolveTechnicianStorageKeyBySlot = React.useCallback((groupIndex, slotIndex) => {
-    const uid = groupAssignments?.[groupIndex]?.[slotIndex];
-    if (!uid) return '';
-    const entry = participantMap.get(uid);
-    const candidate = entry?.candidate;
-    if (candidate && typeof candidate === 'object') {
-      const bizNo = normalizeBizNo(getBizNo(candidate));
-      if (bizNo) return `biz:${bizNo}`;
-      if (candidate.id != null && candidate.id !== '') return `id:${String(candidate.id)}`;
-      const name = String(getCompanyName(candidate) || '').trim().toLowerCase();
-      if (name) return `name:${name}`;
-    }
-    return `uid:${uid}`;
-  }, [getBizNo, getCompanyName, groupAssignments, normalizeBizNo, participantMap]);
-
-  const resolveTechnicianStorageKeyByTarget = React.useCallback((target) => {
-    if (!target || typeof target !== 'object') return '';
-    return resolveTechnicianStorageKeyBySlot(target.groupIndex, target.slotIndex);
-  }, [resolveTechnicianStorageKeyBySlot]);
+  const companyKey = selectedOption?.companyKey || '';
+  const lookupKey = JSON.stringify([...new Set(technicianTargetOptions.map((option) => option.companyKey).filter(Boolean))].sort());
+  const requestKey = JSON.stringify([industry, noticeDate, lookupKey, retry]);
+  const lookupEnabled = technicianEnabled && Boolean(industry && noticeDate) && lookupKey !== '[]';
+  const currentLookup = lookup?.key === requestKey ? lookup : null;
+  const records = currentLookup?.records || EMPTY_RECORDS;
 
   React.useEffect(() => {
-    const incoming = (
-      initialTechnicianEntriesByTarget && typeof initialTechnicianEntriesByTarget === 'object'
-        ? { ...initialTechnicianEntriesByTarget }
-        : {}
-    );
-    const migrated = { ...incoming };
-    Object.entries(incoming).forEach(([legacyKey, entries]) => {
-      if (!Array.isArray(entries)) return;
-      const match = /^(\d+):(\d+)$/.exec(String(legacyKey));
-      if (!match) return;
-      const groupIndex = Number(match[1]);
-      const slotIndex = Number(match[2]);
-      if (!Number.isInteger(groupIndex) || !Number.isInteger(slotIndex)) return;
-      const candidateKey = resolveTechnicianStorageKeyBySlot(groupIndex, slotIndex);
-      if (!candidateKey) return;
-      if (!Array.isArray(migrated[candidateKey])) {
-        migrated[candidateKey] = entries;
-      }
-      delete migrated[legacyKey];
-    });
-    technicianEntriesByTargetRef.current = migrated;
-  }, [initialTechnicianEntriesByTarget, resolveTechnicianStorageKeyBySlot]);
-
-  React.useEffect(() => {
-    if (!technicianModalOpen) return;
-    const activeKey = resolveTechnicianStorageKeyByTarget(technicianTarget);
-    technicianEntriesTargetKeyRef.current = activeKey;
-    const stored = activeKey ? technicianEntriesByTargetRef.current[activeKey] : [];
-    setTechnicianEntries(Array.isArray(stored) ? stored : []);
-  }, [technicianModalOpen, technicianTarget, resolveTechnicianStorageKeyByTarget]);
-
-  React.useEffect(() => {
-    if (!technicianModalOpen) return;
-    const key = technicianEntriesTargetKeyRef.current || resolveTechnicianStorageKeyByTarget(technicianTarget);
-    if (!key) return;
-    const hasExistingEntries = Object.prototype.hasOwnProperty.call(technicianEntriesByTargetRef.current, key);
-    if (!hasExistingEntries && technicianEntries.length === 0) return;
-    const nextMap = { ...technicianEntriesByTargetRef.current, [key]: technicianEntries };
-    technicianEntriesByTargetRef.current = nextMap;
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ technicianEntriesByTarget: nextMap });
-  }, [onUpdateBoard, resolveTechnicianStorageKeyByTarget, technicianEntries, technicianModalOpen, technicianTarget]);
-
-  const technicianTargetOptions = React.useMemo(() => (
-    groupAssignments.flatMap((row, groupIndex) => (
-      slotLabels.map((label, slotIndex) => {
-        const uid = row?.[slotIndex];
-        const entry = uid ? participantMap.get(uid) : null;
-        const name = entry?.candidate ? getCompanyName(entry.candidate) : '';
-        const suffix = name ? ` - ${name}` : '';
-        return {
-          key: `${groupIndex}:${slotIndex}`,
-          groupIndex,
-          slotIndex,
-          companyName: name,
-          label: `${groupIndex + 1}번 ${label}${suffix}`,
-        };
+    if (!lookupEnabled) return;
+    const controller = new AbortController();
+    technicianRecordsClient.lookup({ industry, noticeDate, companyKeys: JSON.parse(lookupKey) }, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setLookup({ key: requestKey, records: data });
       })
-    ))
-  ), [getCompanyName, groupAssignments, participantMap, slotLabels]);
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const message = error.message || '저장된 기술자 내역을 불러오지 못했습니다.';
+        setLookup({ key: requestKey, error: message });
+        showHeaderAlert(message);
+      });
+    return () => controller.abort();
+  }, [industry, lookupEnabled, lookupKey, noticeDate, requestKey, showHeaderAlert]);
 
   React.useEffect(() => {
-    if (!technicianTargetOptions.length) return;
-    const exists = technicianTargetOptions.some(
-      (option) => option.groupIndex === technicianTarget.groupIndex && option.slotIndex === technicianTarget.slotIndex,
-    );
-    if (!exists) {
-      const first = technicianTargetOptions[0];
+    if (!technicianEditable || records === EMPTY_RECORDS) return;
+    setGroupTechnicianScores((previous) => applyCompanyScores(previous, technicianTargetOptions, records, { defaultsOnly: true }));
+  }, [records, setGroupTechnicianScores, technicianEditable, technicianTargetOptions]);
+
+  React.useEffect(() => {
+    if (!savedProfiles) return;
+    if (technicianEditable && savedProfiles.scope === scope) {
+      setGroupTechnicianScores((previous) => applyCompanyScores(previous, technicianTargetOptions, savedProfiles.records));
+    }
+    setSavedProfiles(null);
+  }, [savedProfiles, scope, setGroupTechnicianScores, technicianEditable, technicianTargetOptions]);
+
+  const profile = records[companyKey];
+  const savedLegacyEntries = initialTechnicianEntriesByTarget[selectedOption?.legacyKey]
+    ?? initialTechnicianEntriesByTarget[selectedOption?.key];
+  const legacyEntries = Array.isArray(savedLegacyEntries) ? savedLegacyEntries : EMPTY_ENTRIES;
+  const draft = drafts[companyKey];
+  const technicianEntries = draft?.entries ?? profile?.entries ?? legacyEntries;
+  const referenceDate = draft?.referenceDate ?? modalDefaultDate;
+  const lookupPending = lookupEnabled && !currentLookup;
+  const scopeChanged = technicianModalOpen && modalScope !== scope;
+  const canEdit = Boolean(industry && companyKey && technicianEnabled && !scopeChanged && !saving && !lookupPending && !currentLookup?.error);
+
+  const openTechnicianModal = () => {
+    setModalDefaultDate(noticeDate);
+    setModalScope(scope);
+    setDrafts({});
+    setSaveError('');
+    if (currentLookup?.error) setRetry((value) => value + 1);
+    const first = technicianTargetOptions.find((option) => option.companyName);
+    if (!selectedOption?.companyName && first) {
       setTechnicianTarget({ groupIndex: first.groupIndex, slotIndex: first.slotIndex });
     }
-  }, [technicianTarget.groupIndex, technicianTarget.slotIndex, technicianTargetOptions]);
+    setTechnicianModalOpen(true);
+  };
 
-  const applyTechnicianScoresToTargets = React.useCallback(() => {
-    if (!technicianEditable) return;
-    if (!technicianTargetOptions.length) return;
-    const activeKey = technicianEntriesTargetKeyRef.current || resolveTechnicianStorageKeyByTarget(technicianTarget);
-    const entriesByTarget = {
-      ...technicianEntriesByTargetRef.current,
-      ...(activeKey ? { [activeKey]: technicianEntries } : {}),
-    };
-    technicianEntriesByTargetRef.current = entriesByTarget;
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ technicianEntriesByTarget: entriesByTarget });
+  const closeTechnicianModal = () => {
+    if (!inFlightSave.current) setTechnicianModalOpen(false);
+  };
 
-    const updates = technicianTargetOptions
-      .map((option) => {
-        const key = resolveTechnicianStorageKeyBySlot(option.groupIndex, option.slotIndex);
-        if (!key || !Object.prototype.hasOwnProperty.call(entriesByTarget, key)) return null;
-        const entries = entriesByTarget[key];
-        if (!Array.isArray(entries) || entries.length === 0) return null;
-        const resolved = roundTo(
-          entries.reduce((sum, entry) => sum + computeTechnicianScore(entry), 0),
-          2,
-        );
-        if (resolved == null) return null;
-        return {
-          groupIndex: option.groupIndex,
-          slotIndex: option.slotIndex,
-          value: String(resolved),
-        };
-      })
-      .filter(Boolean);
-    if (!updates.length) return;
+  const updateDraft = (applyUpdate) => {
+    setSaveError('');
+    setDrafts((previous) => ({
+      ...previous,
+      [companyKey]: applyUpdate(previous[companyKey] ?? { referenceDate, entries: technicianEntries }),
+    }));
+  };
 
-    setGroupTechnicianScores((prev) => {
-      const next = prev.map((row) => row.slice());
-      updates.forEach(({ groupIndex, slotIndex, value }) => {
-        while (next.length <= groupIndex) next.push([]);
-        while (next[groupIndex].length <= slotIndex) next[groupIndex].push('');
-        next[groupIndex][slotIndex] = value;
-      });
-      return next;
-    });
-  }, [
-    onUpdateBoard,
-    resolveTechnicianStorageKeyBySlot,
-    resolveTechnicianStorageKeyByTarget,
-    setGroupTechnicianScores,
-    technicianEditable,
-    technicianEntries,
-    technicianTarget,
-    technicianTargetOptions,
-  ]);
+  const setReferenceDate = (value) => updateDraft((previous) => ({ ...previous, referenceDate: value }));
 
-  const handleSaveTechnicianScore = React.useCallback(() => {
-    applyTechnicianScoresToTargets();
-    closeTechnicianModal();
-  }, [applyTechnicianScoresToTargets, closeTechnicianModal]);
+  const updateEntries = (applyUpdate) => updateDraft((previous) => ({
+    ...previous,
+    entries: applyUpdate(previous.entries),
+  }));
+
+  const handleSaveTechnicianScore = async () => {
+    if (!canEdit || inFlightSave.current) return;
+    const changed = { ...drafts, [companyKey]: { referenceDate, entries: technicianEntries } };
+    const pending = Object.entries(changed).map(([key, record]) => ({ companyKey: key, ...record }));
+    const invalid = pending.find((record) => !record.referenceDate);
+    if (invalid) {
+      const option = technicianTargetOptions.find((item) => item.companyKey === invalid.companyKey);
+      setSaveError(`${option?.companyName || '업체'}의 기준일을 입력해 주세요.`);
+      return;
+    }
+    inFlightSave.current = true;
+    setSaving(true);
+    setSaveError('');
+    try {
+      await technicianRecordsClient.save({ industry, records: pending });
+      if (technicianEditable) setSavedProfiles({ scope, records: changed });
+      setRetry((value) => value + 1);
+      setTechnicianModalOpen(false);
+    } catch (error) {
+      setSaveError(error.message || '기술자 내역을 저장하지 못했습니다.');
+    } finally {
+      inFlightSave.current = false;
+      setSaving(false);
+    }
+  };
 
   return {
     technicianEntries,
     technicianTarget,
     setTechnicianTarget,
-    technicianScoreTotal,
+    technicianScoreTotal: sumTechnicianScores(technicianEntries),
     technicianTargetOptions,
+    referenceDate,
+    setReferenceDate,
+    loadedReferenceDate: profile?.referenceDate || '',
+    technicianCanEdit: canEdit,
+    technicianSaving: saving,
+    technicianMessage: saveError || (scopeChanged ? '공고 정보가 바뀌었습니다. 계산창을 다시 열어 주세요.' : '') || currentLookup?.error
+      || (lookupPending ? '업체별 기술자 내역을 불러오는 중입니다.'
+        : selectedOption?.companyName && !companyKey ? '업체의 사업자등록번호를 확인해 주세요.' : ''),
     openTechnicianModal,
     closeTechnicianModal,
-    addTechnicianEntry,
-    updateTechnicianEntry,
-    removeTechnicianEntry,
+    addTechnicianEntry: () => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      updateEntries((entries) => [...entries, { id, grade: '', careerCoeff: 'none', managementCoeff: 'none', count: '1' }]);
+    },
+    updateTechnicianEntry: (id, field, value) => updateEntries((entries) => entries.map((entry) => (
+      entry.id === id ? { ...entry, [field]: value } : entry
+    ))),
+    removeTechnicianEntry: (id) => updateEntries((entries) => entries.filter((entry) => entry.id !== id)),
     handleSaveTechnicianScore,
   };
 }

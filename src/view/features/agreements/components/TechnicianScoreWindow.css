@@ -143,6 +143,7 @@
   outline-offset: 2px;
 }
 
+.technician-score input:disabled,
 .technician-score select:disabled {
   background: #f2f5fa;
   color: #52647b;
@@ -150,6 +151,13 @@
 
 .technician-score__search-status {
   grid-column: 1 / -1;
+  color: #52647b;
+  font-size: 13px;
+}
+
+.technician-score__reference-source {
+  align-self: end;
+  padding-bottom: 9px;
   color: #52647b;
   font-size: 13px;
 }

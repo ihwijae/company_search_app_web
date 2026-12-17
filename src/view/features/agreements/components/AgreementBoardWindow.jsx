@@ -3924,33 +3924,6 @@ export default function AgreementBoardWindow({
     buildBoardSearchKey,
     buildCompanyCheckKey,
   });
-  const {
-    technicianEntries,
-    technicianTarget,
-    setTechnicianTarget,
-    technicianScoreTotal,
-    technicianTargetOptions,
-    openTechnicianModal,
-    closeTechnicianModal,
-    addTechnicianEntry,
-    updateTechnicianEntry,
-    removeTechnicianEntry,
-    handleSaveTechnicianScore,
-  } = useTechnicianScoreWorkflow({
-    technicianModalOpen,
-    setTechnicianModalOpen,
-    initialTechnicianEntriesByTarget,
-    groupAssignments,
-    participantMap,
-    slotLabels,
-    getCompanyName,
-    getBizNo,
-    normalizeBizNo,
-    onUpdateBoard,
-    technicianEditable,
-    setGroupTechnicianScores,
-  });
-
   const attemptPendingPlacement = React.useCallback(() => {
     const pending = pendingPlacementRef.current;
     if (!pending) return false;
@@ -4719,6 +4692,44 @@ export default function AgreementBoardWindow({
     prevAssignmentsRef.current = groupAssignments;
   }, [groupAssignments, participantMap, getDefaultShareValue, isSplitAssignedSlot]);
 
+  const {
+    technicianEntries,
+    technicianTarget,
+    setTechnicianTarget,
+    technicianScoreTotal,
+    technicianTargetOptions,
+    referenceDate: technicianReferenceDate,
+    setReferenceDate: setTechnicianReferenceDate,
+    loadedReferenceDate: technicianLoadedReferenceDate,
+    technicianCanEdit,
+    technicianSaving,
+    technicianMessage,
+    openTechnicianModal,
+    closeTechnicianModal,
+    addTechnicianEntry,
+    updateTechnicianEntry,
+    removeTechnicianEntry,
+    handleSaveTechnicianScore,
+  } = useTechnicianScoreWorkflow({
+    technicianModalOpen,
+    setTechnicianModalOpen,
+    initialTechnicianEntriesByTarget,
+    groupAssignments,
+    participantMap,
+    slotLabels,
+    getCompanyName,
+    getBizNo,
+    normalizeBizNo,
+    technicianEnabled,
+    technicianEditable,
+    industry: searchFileType,
+    noticeDate,
+    noticeNo,
+    noticeTitle,
+    showHeaderAlert,
+    setGroupTechnicianScores,
+  });
+
   React.useEffect(() => {
     if (!open) {
       setGroupSummaries((prev) => (Array.isArray(prev) && prev.length === 0 ? prev : []));
@@ -5215,6 +5226,7 @@ export default function AgreementBoardWindow({
       onUpdateBoard({
         memoHtml: '',
         checkedCompanyKeys: [],
+        technicianEntriesByTarget: {},
         noticeNo: '',
         noticeTitle: '',
         noticeDate: '',
@@ -8027,7 +8039,13 @@ export default function AgreementBoardWindow({
       technicianTargetOptions={technicianTargetOptions}
       onTargetChange={setTechnicianTarget}
       technicianScoreTotal={technicianScoreTotal}
-      technicianEditable={technicianEditable}
+      technicianEditable={technicianCanEdit}
+      technicianEvaluationEnabled={technicianEditable}
+      saving={technicianSaving}
+      message={technicianMessage}
+      referenceDate={technicianReferenceDate}
+      onReferenceDateChange={setTechnicianReferenceDate}
+      loadedReferenceDate={technicianLoadedReferenceDate}
       onAddTechnicianEntry={addTechnicianEntry}
       technicianEntries={technicianEntries}
       onUpdateTechnicianEntry={updateTechnicianEntry}

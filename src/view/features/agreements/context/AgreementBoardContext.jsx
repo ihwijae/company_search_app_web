@@ -413,7 +413,7 @@ export function AgreementBoardProvider({ children }) {
     );
     const nextState = {
       ...boardState,
-      ...(noticeChanged ? { checkedCompanyKeys: [] } : {}),
+      ...(noticeChanged ? { checkedCompanyKeys: [], technicianEntriesByTarget: {} } : {}),
       ...payload,
       candidates: sanitizeCandidatesList(payload.candidates || []),
       ownerId: owner,
