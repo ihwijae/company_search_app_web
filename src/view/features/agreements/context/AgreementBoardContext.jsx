@@ -435,7 +435,8 @@ export function AgreementBoardProvider({ children }) {
 
 const updateBoard = React.useCallback((payload = {}) => {
     setBoardState((prev) => {
-      const { _skipFileTypeReset, ...nextPayload } = payload || {};
+      const updates = typeof payload === 'function' ? payload(prev) : payload;
+      const { _skipFileTypeReset, ...nextPayload } = updates || {};
       const nextFileType = nextPayload.fileType || prev.fileType;
       const fileTypeChanged = nextPayload.fileType && nextPayload.fileType !== prev.fileType;
       const next = {

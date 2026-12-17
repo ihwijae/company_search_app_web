@@ -3048,7 +3048,7 @@ export default function AgreementBoardWindow({
       child.document.documentElement.style.overflow = 'hidden';
       child.document.body.style.margin = '0';
       child.document.body.style.height = '100%';
-      child.document.body.style.background = '#f8fafc';
+      child.document.body.style.background = '#f2f5fa';
       child.document.body.innerHTML = '';
       const root = child.document.createElement('div');
       root.id = 'technician-score-root';
@@ -5254,40 +5254,30 @@ export default function AgreementBoardWindow({
 
   const clearSelectedGroups = () => setSelectedGroups(new Set());
 
-  const removeCandidatesFromBoard = React.useCallback((targets = []) => {
-    if (!Array.isArray(targets) || targets.length === 0) return;
+  const removeCandidateFromBoard = React.useCallback((candidate, uid) => {
     if (typeof onUpdateBoard !== 'function') return;
-    const idSet = new Set();
-    const bizSet = new Set();
-    const nameSet = new Set();
-    targets.forEach((candidate) => {
-      if (!candidate || typeof candidate !== 'object') return;
-      if (candidate.id != null && candidate.id !== '') idSet.add(String(candidate.id));
-      const biz = normalizeBizNo(getBizNo(candidate));
-      if (biz) bizSet.add(biz);
-      const name = String(getCompanyName(candidate) || '').trim();
-      if (name) nameSet.add(name);
-    });
-    if (idSet.size === 0 && bizSet.size === 0 && nameSet.size === 0) return;
-    const nextCandidates = (candidates || []).filter((item) => {
-      if (!item || typeof item !== 'object') return item;
-      let matched = false;
-      if (!matched && item.id != null && item.id !== '' && idSet.has(String(item.id))) matched = true;
-      if (!matched) {
-        const biz = normalizeBizNo(getBizNo(item));
-        if (biz && bizSet.has(biz)) matched = true;
+    const candidateId = String(candidate.id ?? '');
+    const businessNumber = normalizeBizNo(getBizNo(candidate));
+    const companyName = String(getCompanyName(candidate) || '').trim();
+    const matchesCandidate = (item) => Boolean(item && (
+      (candidateId && String(item.id ?? '') === candidateId)
+      || (businessNumber && normalizeBizNo(getBizNo(item)) === businessNumber)
+      || (companyName && String(getCompanyName(item) || '').trim() === companyName)
+    ));
+    const removedCompanyKeys = new Set([buildCompanyCheckKey(candidate, uid)]);
+    for (const [entryUid, entry] of participantMap) {
+      if (matchesCandidate(entry.candidate)) {
+        removedCompanyKeys.add(buildCompanyCheckKey(entry.candidate, entryUid));
       }
-      if (!matched) {
-        const name = String(getCompanyName(item) || '').trim();
-        if (name && nameSet.has(name)) matched = true;
-      }
-      return !matched;
-    });
-    onUpdateBoard({ candidates: nextCandidates });
-    if (typeof onRemoveRepresentative === 'function') {
-      idSet.forEach((id) => onRemoveRepresentative(id));
     }
-  }, [candidates, onRemoveRepresentative, onUpdateBoard]);
+    onUpdateBoard((previous) => ({
+      candidates: previous.candidates.filter((item) => item && !matchesCandidate(item)),
+      checkedCompanyKeys: previous.checkedCompanyKeys.filter((key) => !removedCompanyKeys.has(key)),
+    }));
+    if (candidateId && typeof onRemoveRepresentative === 'function') {
+      onRemoveRepresentative(candidateId);
+    }
+  }, [onRemoveRepresentative, onUpdateBoard, participantMap]);
 
   const handleCandidateDrawerDelete = React.useCallback(async (uid) => {
     if (!uid) return;
@@ -5302,9 +5292,9 @@ export default function AgreementBoardWindow({
       portalTarget: candidatePortalContainer || portalContainer || null,
     });
     if (!ok) return;
-    removeCandidatesFromBoard([candidate]);
+    removeCandidateFromBoard(candidate, uid);
     setSelectedCandidateUid((prev) => (prev === uid ? null : prev));
-  }, [participantMap, removeCandidatesFromBoard, confirm, candidatePortalContainer, portalContainer]);
+  }, [participantMap, removeCandidateFromBoard, confirm, candidatePortalContainer, portalContainer]);
 
   const handleDeleteGroups = async () => {
     if (selectedGroups.size === 0) {
