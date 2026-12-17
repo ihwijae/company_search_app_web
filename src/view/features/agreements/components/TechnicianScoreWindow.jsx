@@ -91,7 +91,7 @@ export default function TechnicianScoreWindow({
                 onChange={(event) => onReferenceDateChange(event.target.value)}
               />
             </label>
-            {loadedReferenceDate && loadedReferenceDate !== referenceDate && (
+            {loadedReferenceDate && (
               <strong className="technician-score__reference-source">저장된 기준일 {loadedReferenceDate}</strong>
             )}
             {noMatches && <span className="technician-score__search-status" role="status">일치하는 업체가 없습니다.</span>}
