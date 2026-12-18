@@ -9,6 +9,7 @@ export default function TechnicianScoreWindow({
   onTargetChange,
   technicianScoreTotal = 0,
   technicianEditable = true,
+  canSave = technicianEditable,
   technicianEvaluationEnabled = true,
   saving = false,
   message = '',
@@ -46,7 +47,7 @@ export default function TechnicianScoreWindow({
           <button type="button" className="technician-score__button technician-score__button--close" onClick={onClose} disabled={saving}>
             닫기
           </button>
-          <button type="button" className="technician-score__button technician-score__button--save" onClick={onSave} disabled={!technicianEditable}>
+          <button type="button" className="technician-score__button technician-score__button--save" onClick={onSave} disabled={!canSave}>
             {saving ? '저장 중…' : '저장'}
           </button>
         </div>
@@ -65,7 +66,7 @@ export default function TechnicianScoreWindow({
               />
             </label>
             <label>
-              적용 대상
+              편집 업체
               <select
                 value={targetKey}
                 disabled={noMatches || saving}

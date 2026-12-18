@@ -12,14 +12,28 @@ function sumTechnicianScores(entries) {
   return entries.reduce((sum, entry) => sum + computeTechnicianScore(entry), 0);
 }
 
-function applyCompanyScores(previous, options, records, { defaultsOnly = false } = {}) {
+function resolveTechnicianEntries(option, records, legacyEntriesByTarget) {
+  if (!option?.legacyKey) return EMPTY_ENTRIES;
+  const entries = records[option.companyKey]?.entries
+    ?? legacyEntriesByTarget[option.legacyKey]
+    ?? legacyEntriesByTarget[option.key];
+  return Array.isArray(entries) ? entries : EMPTY_ENTRIES;
+}
+
+function applyCompanyScores(previous, options, records, {
+  defaultsOnly = false,
+  drafts = EMPTY_RECORDS,
+  legacyEntriesByTarget = EMPTY_RECORDS,
+} = {}) {
   let next = previous;
-  for (const { companyKey, groupIndex, slotIndex } of options) {
-    const record = records[companyKey];
-    if (!record) continue;
+  for (const option of options) {
+    const { companyKey, groupIndex, slotIndex } = option;
+    const draft = drafts[companyKey];
+    const entries = draft?.entries ?? resolveTechnicianEntries(option, records, legacyEntriesByTarget);
+    if (!draft && entries.length === 0) continue;
     const current = previous[groupIndex]?.[slotIndex] ?? '';
-    if (defaultsOnly && (current !== '' || record.entries.length === 0)) continue;
-    const score = record.entries.length ? String(roundTo(sumTechnicianScores(record.entries), 2)) : '';
+    if (defaultsOnly && current !== '') continue;
+    const score = entries.length ? String(roundTo(sumTechnicianScores(entries), 2)) : '';
     if (current === score) continue;
     if (next === previous) next = previous.slice();
     if (!next[groupIndex] || next[groupIndex] === previous[groupIndex]) {
@@ -54,7 +68,7 @@ export default function useTechnicianScoreWorkflow({
   const [modalDefaultDate, setModalDefaultDate] = React.useState('');
   const [modalScope, setModalScope] = React.useState('');
   const [lookup, setLookup] = React.useState(null);
-  const [savedProfiles, setSavedProfiles] = React.useState(null);
+  const [savedScores, setSavedScores] = React.useState(null);
   const [retry, setRetry] = React.useState(0);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState('');
@@ -116,23 +130,27 @@ export default function useTechnicianScoreWorkflow({
   }, [records, setGroupTechnicianScores, technicianEditable, technicianTargetOptions]);
 
   React.useEffect(() => {
-    if (!savedProfiles) return;
-    if (technicianEditable && savedProfiles.scope === scope) {
-      setGroupTechnicianScores((previous) => applyCompanyScores(previous, technicianTargetOptions, savedProfiles.records));
+    if (!savedScores) return;
+    if (technicianEditable && savedScores.scope === scope) {
+      setGroupTechnicianScores((previous) => applyCompanyScores(previous, technicianTargetOptions, savedScores.records, {
+        drafts: savedScores.drafts,
+        legacyEntriesByTarget: savedScores.legacyEntriesByTarget,
+      }));
     }
-    setSavedProfiles(null);
-  }, [savedProfiles, scope, setGroupTechnicianScores, technicianEditable, technicianTargetOptions]);
+    setSavedScores(null);
+  }, [savedScores, scope, setGroupTechnicianScores, technicianEditable, technicianTargetOptions]);
 
   const profile = records[companyKey];
-  const savedLegacyEntries = initialTechnicianEntriesByTarget[selectedOption?.legacyKey]
-    ?? initialTechnicianEntriesByTarget[selectedOption?.key];
-  const legacyEntries = Array.isArray(savedLegacyEntries) ? savedLegacyEntries : EMPTY_ENTRIES;
   const draft = drafts[companyKey];
-  const technicianEntries = draft?.entries ?? profile?.entries ?? legacyEntries;
+  const technicianEntries = draft?.entries ?? resolveTechnicianEntries(selectedOption, records, initialTechnicianEntriesByTarget);
   const referenceDate = draft?.referenceDate ?? profile?.referenceDate ?? modalDefaultDate;
   const lookupPending = lookupEnabled && !currentLookup;
   const scopeChanged = technicianModalOpen && modalScope !== scope;
-  const canEdit = Boolean(industry && companyKey && technicianEnabled && !scopeChanged && !saving && !lookupPending && !currentLookup?.error);
+  const ready = Boolean(industry && technicianEnabled && technicianModalOpen && !scopeChanged && !saving && !lookupPending && !currentLookup?.error);
+  const canEdit = ready && Boolean(companyKey);
+  const canSave = ready && (Object.keys(drafts).length > 0 || (technicianEditable && technicianTargetOptions.some((option) => (
+    resolveTechnicianEntries(option, records, initialTechnicianEntriesByTarget).length > 0
+  ))));
 
   const openTechnicianModal = () => {
     setModalDefaultDate(noticeDate);
@@ -167,9 +185,8 @@ export default function useTechnicianScoreWorkflow({
   }));
 
   const handleSaveTechnicianScore = async () => {
-    if (!canEdit || inFlightSave.current) return;
-    const changed = { ...drafts, [companyKey]: { referenceDate, entries: technicianEntries } };
-    const pending = Object.entries(changed).map(([key, record]) => ({ companyKey: key, ...record }));
+    if (!canSave || inFlightSave.current) return;
+    const pending = Object.entries(drafts).map(([key, record]) => ({ companyKey: key, ...record }));
     const invalid = pending.find((record) => !record.referenceDate);
     if (invalid) {
       const option = technicianTargetOptions.find((item) => item.companyKey === invalid.companyKey);
@@ -180,9 +197,13 @@ export default function useTechnicianScoreWorkflow({
     setSaving(true);
     setSaveError('');
     try {
-      await technicianRecordsClient.save({ industry, records: pending });
-      if (technicianEditable) setSavedProfiles({ scope, records: changed });
-      setRetry((value) => value + 1);
+      if (pending.length) {
+        await technicianRecordsClient.save({ industry, records: pending });
+        setRetry((value) => value + 1);
+      }
+      if (technicianEditable) {
+        setSavedScores({ scope, records, drafts, legacyEntriesByTarget: initialTechnicianEntriesByTarget });
+      }
       setTechnicianModalOpen(false);
     } catch (error) {
       setSaveError(error.message || '기술자 내역을 저장하지 못했습니다.');
@@ -202,6 +223,7 @@ export default function useTechnicianScoreWorkflow({
     setReferenceDate,
     loadedReferenceDate: profile?.referenceDate || '',
     technicianCanEdit: canEdit,
+    technicianCanSave: canSave,
     technicianSaving: saving,
     technicianMessage: saveError || (scopeChanged ? '공고 정보가 바뀌었습니다. 계산창을 다시 열어 주세요.' : '') || currentLookup?.error
       || (lookupPending ? '업체별 기술자 내역을 불러오는 중입니다.'

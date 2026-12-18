@@ -4702,6 +4702,7 @@ export default function AgreementBoardWindow({
     setReferenceDate: setTechnicianReferenceDate,
     loadedReferenceDate: technicianLoadedReferenceDate,
     technicianCanEdit,
+    technicianCanSave,
     technicianSaving,
     technicianMessage,
     openTechnicianModal,
@@ -8040,6 +8041,7 @@ export default function AgreementBoardWindow({
       onTargetChange={setTechnicianTarget}
       technicianScoreTotal={technicianScoreTotal}
       technicianEditable={technicianCanEdit}
+      canSave={technicianCanSave}
       technicianEvaluationEnabled={technicianEditable}
       saving={technicianSaving}
       message={technicianMessage}
