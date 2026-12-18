@@ -17,10 +17,20 @@ function saveRecords(industry, records) {
   const task = writeQueue.then(async () => {
     const data = await readJsonFile(filePath, {});
     const companies = data[industry] ||= {};
-    for (const { companyKey, referenceDate, entries } of records) {
+    const saved = {};
+    let changed = false;
+    for (const { companyKey, referenceDate, entries, onlyIfMissing } of records) {
       const versions = companies[companyKey] ||= {};
+      const existingDate = onlyIfMissing && Object.keys(versions).filter((date) => date <= referenceDate).sort().at(-1);
+      if (existingDate) {
+        saved[companyKey] = { referenceDate: existingDate, entries: versions[existingDate] };
+        continue;
+      }
       versions[referenceDate] = entries;
+      saved[companyKey] = { referenceDate, entries };
+      changed = true;
     }
+    if (!changed) return saved;
     await fs.mkdir(directory, { recursive: true });
     const temporary = path.join(directory, `${randomUUID()}.tmp`);
     try {
@@ -29,6 +39,7 @@ function saveRecords(industry, records) {
     } finally {
       await fs.rm(temporary, { force: true });
     }
+    return saved;
   });
   writeQueue = task.catch(() => {});
   return task;

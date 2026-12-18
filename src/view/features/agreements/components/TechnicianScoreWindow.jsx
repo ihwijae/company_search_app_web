@@ -29,15 +29,18 @@ export default function TechnicianScoreWindow({
   managementOptions = [],
 }) {
   const [companyQuery, setCompanyQuery] = React.useState('');
+  const targetSelectRef = React.useRef(null);
   const searchTerm = normalizeCompanySearch(companyQuery);
   const targetKey = `${technicianTarget.groupIndex}:${technicianTarget.slotIndex}`;
   const matchingOptions = searchTerm
     ? technicianTargetOptions.filter((option) => normalizeCompanySearch(option.companyName).includes(searchTerm))
-    : technicianTargetOptions;
-  const currentOption = searchTerm && !matchingOptions.some((option) => option.key === targetKey)
-    ? technicianTargetOptions.find((option) => option.key === targetKey)
-    : null;
-  const noMatches = Boolean(searchTerm) && matchingOptions.length === 0;
+    : [];
+
+  const selectSearchResult = ({ groupIndex, slotIndex }) => {
+    onTargetChange({ groupIndex, slotIndex });
+    setCompanyQuery('');
+    targetSelectRef.current?.focus();
+  };
 
   return (
     <div className="technician-score">
@@ -56,29 +59,48 @@ export default function TechnicianScoreWindow({
       <main className="technician-score__body">
         <div className="technician-score__overview">
           <div className="technician-score__target">
-            <label>
-              업체명 검색
-              <input
-                type="search"
-                placeholder="업체명 입력"
-                value={companyQuery}
-                onChange={(event) => setCompanyQuery(event.target.value)}
-              />
-            </label>
+            <div className="technician-score__search">
+              <label>
+                업체명 검색
+                <input
+                  type="search"
+                  placeholder="업체명 입력"
+                  value={companyQuery}
+                  disabled={saving}
+                  onChange={(event) => setCompanyQuery(event.target.value)}
+                />
+              </label>
+              {searchTerm && (matchingOptions.length ? (
+                <ul className="technician-score__search-results" role="list" aria-label="업체명 검색 결과">
+                  {matchingOptions.map((option) => (
+                    <li key={option.key}>
+                      <button
+                        type="button"
+                        className="technician-score__search-result"
+                        disabled={saving}
+                        onClick={() => selectSearchResult(option)}
+                      >
+                        {option.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="technician-score__search-status" role="status">일치하는 업체가 없습니다.</p>
+              ))}
+            </div>
             <label>
               편집 업체
               <select
+                ref={targetSelectRef}
                 value={targetKey}
-                disabled={noMatches || saving}
+                disabled={saving}
                 onChange={(event) => {
                   const [groupIndex, slotIndex] = event.target.value.split(':').map(Number);
                   onTargetChange({ groupIndex, slotIndex });
                 }}
               >
-                {currentOption && (
-                  <option value={currentOption.key} disabled>현재 선택 · {currentOption.label}</option>
-                )}
-                {matchingOptions.map((option) => (
+                {technicianTargetOptions.map((option) => (
                   <option key={option.key} value={option.key}>{option.label}</option>
                 ))}
               </select>
@@ -95,7 +117,6 @@ export default function TechnicianScoreWindow({
             {loadedReferenceDate && (
               <strong className="technician-score__reference-source">저장된 기준일 {loadedReferenceDate}</strong>
             )}
-            {noMatches && <span className="technician-score__search-status" role="status">일치하는 업체가 없습니다.</span>}
           </div>
           <div className="technician-score__total" role="status">
             <span>총점</span>

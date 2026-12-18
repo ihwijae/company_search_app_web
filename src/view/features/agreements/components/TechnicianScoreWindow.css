@@ -108,6 +108,7 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-content: center;
+  align-items: start;
   gap: 7px 12px;
   padding: 16px;
 }
@@ -149,8 +150,37 @@
   color: #52647b;
 }
 
+.technician-score__search-results {
+  max-height: 180px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 4px;
+  border: 1px solid #cbd6e4;
+  border-radius: 7px;
+  background: #f6f8fc;
+  list-style: none;
+}
+
+.technician-score__search-result {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #14233b;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.technician-score__search-result:hover:not(:disabled) {
+  background: #e8f1ff;
+}
+
 .technician-score__search-status {
-  grid-column: 1 / -1;
+  margin: 6px 0 0;
   color: #52647b;
   font-size: 13px;
 }

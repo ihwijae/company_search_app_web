@@ -20,6 +20,18 @@ function resolveTechnicianEntries(option, records, legacyEntriesByTarget) {
   return Array.isArray(entries) ? entries : EMPTY_ENTRIES;
 }
 
+function collectLegacyRecords(options, records, drafts, legacyEntriesByTarget, referenceDate) {
+  const pending = new Map();
+  if (!referenceDate) return pending;
+  for (const option of options) {
+    const { companyKey } = option;
+    if (!companyKey || records[companyKey] || drafts[companyKey] || pending.has(companyKey)) continue;
+    const entries = resolveTechnicianEntries(option, records, legacyEntriesByTarget);
+    if (entries.length) pending.set(companyKey, { companyKey, referenceDate, entries, onlyIfMissing: true });
+  }
+  return pending;
+}
+
 function applyCompanyScores(previous, options, records, {
   defaultsOnly = false,
   drafts = EMPTY_RECORDS,
@@ -148,7 +160,10 @@ export default function useTechnicianScoreWorkflow({
   const scopeChanged = technicianModalOpen && modalScope !== scope;
   const ready = Boolean(industry && technicianEnabled && technicianModalOpen && !scopeChanged && !saving && !lookupPending && !currentLookup?.error);
   const canEdit = ready && Boolean(companyKey);
-  const canSave = ready && (Object.keys(drafts).length > 0 || (technicianEditable && technicianTargetOptions.some((option) => (
+  const legacyRecords = ready
+    ? collectLegacyRecords(technicianTargetOptions, records, drafts, initialTechnicianEntriesByTarget, modalDefaultDate)
+    : new Map();
+  const canSave = ready && (Object.keys(drafts).length > 0 || legacyRecords.size > 0 || (technicianEditable && technicianTargetOptions.some((option) => (
     resolveTechnicianEntries(option, records, initialTechnicianEntriesByTarget).length > 0
   ))));
 
@@ -186,7 +201,10 @@ export default function useTechnicianScoreWorkflow({
 
   const handleSaveTechnicianScore = async () => {
     if (!canSave || inFlightSave.current) return;
-    const pending = Object.entries(drafts).map(([key, record]) => ({ companyKey: key, ...record }));
+    const pending = [
+      ...Object.entries(drafts).map(([key, record]) => ({ companyKey: key, ...record })),
+      ...legacyRecords.values(),
+    ];
     const invalid = pending.find((record) => !record.referenceDate);
     if (invalid) {
       const option = technicianTargetOptions.find((item) => item.companyKey === invalid.companyKey);
@@ -197,12 +215,14 @@ export default function useTechnicianScoreWorkflow({
     setSaving(true);
     setSaveError('');
     try {
+      let savedRecords = records;
       if (pending.length) {
-        await technicianRecordsClient.save({ industry, records: pending });
+        const updated = await technicianRecordsClient.save({ industry, records: pending });
+        savedRecords = { ...records, ...updated };
         setRetry((value) => value + 1);
       }
       if (technicianEditable) {
-        setSavedScores({ scope, records, drafts, legacyEntriesByTarget: initialTechnicianEntriesByTarget });
+        setSavedScores({ scope, records: savedRecords, drafts, legacyEntriesByTarget: initialTechnicianEntriesByTarget });
       }
       setTechnicianModalOpen(false);
     } catch (error) {

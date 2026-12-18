@@ -47,12 +47,14 @@ async function saveTechnicianRecords({ industry, records }) {
     throw invalid('저장할 업체와 공종을 확인해 주세요.');
   }
   if (!records.every((record) => record && isCompanyKey(record.companyKey)
-    && isDate(record.referenceDate) && Array.isArray(record.entries) && record.entries.every(isEntry))) {
+    && isDate(record.referenceDate) && Array.isArray(record.entries) && record.entries.every(isEntry)
+    && (record.onlyIfMissing === undefined || typeof record.onlyIfMissing === 'boolean'))) {
     throw invalid('업체, 기준일, 기술자 입력값을 확인해 주세요.');
   }
-  await store.saveRecords(industry, records.map(({ companyKey, referenceDate, entries }) => ({
+  return store.saveRecords(industry, records.map(({ companyKey, referenceDate, entries, onlyIfMissing }) => ({
     companyKey,
     referenceDate,
+    onlyIfMissing,
     entries: entries.map(({ id, grade, careerCoeff, managementCoeff, count }) => ({
       id, grade, careerCoeff, managementCoeff, count: String(count ?? ''),
     })),

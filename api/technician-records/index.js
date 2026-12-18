@@ -13,8 +13,8 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 200, { success: true, data });
     }
     if (body?.action === 'save') {
-      await saveTechnicianRecords(body);
-      return sendJson(res, 200, { success: true });
+      const data = await saveTechnicianRecords(body);
+      return sendJson(res, 200, { success: true, data });
     }
     return sendJson(res, 400, { success: false, message: 'Invalid action' });
   } catch (error) {
