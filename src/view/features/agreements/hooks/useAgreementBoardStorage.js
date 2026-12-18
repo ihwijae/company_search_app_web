@@ -436,7 +436,7 @@ export default function useAgreementBoardStorage({
   ]);
 
   const handleLoadAgreement = React.useCallback(async (path) => {
-    if (!path) return;
+    if (!path) return false;
     setLoadBusy(true);
     try {
       const selectedItem = loadItems.find((item) => item?.path === path);
@@ -454,8 +454,10 @@ export default function useAgreementBoardStorage({
       });
       showHeaderAlert('협정 불러오기 완료');
       setLoadModalOpen(false);
+      return true;
     } catch (err) {
       setLoadError(err?.message || '불러오기 실패');
+      return false;
     } finally {
       setLoadBusy(false);
     }

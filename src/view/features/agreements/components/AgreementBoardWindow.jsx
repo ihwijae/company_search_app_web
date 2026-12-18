@@ -8101,7 +8101,8 @@ export default function AgreementBoardWindow({
       busy={loadBusy}
       error={loadError}
       onLoad={async (path) => {
-        await handleLoadAgreement(path);
+        const loaded = await handleLoadAgreement(path);
+        if (loaded) clearSelectedGroups();
         importUndo.clear();
       }}
       onSetSmsStatus={handleSetLoadItemSmsStatus}
