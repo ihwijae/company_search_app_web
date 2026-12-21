@@ -110,7 +110,7 @@ export default function LhApplicationPreview({ application, overview = null, fon
           {currentPage === 4 && overviewModel?.experiencePage && <LhExperienceStatus model={overviewModel.experiencePage} />}
           {(currentPage === 5 || currentPage === 6) && overviewModel?.managementPage && <LhManagementStatus model={overviewModel.managementPage} />}
           {materialsError && !isMaterials && <p className="application-preview-note" role="status">주요자재 계획서를 불러오지 못했습니다. 주요자재 탭에서 다시 시도할 수 있습니다.</p>}
-          {isMaterials && !materialsError && <p className="application-preview-note">품질기준 충족여부와 비고는 확인 후 기입할 수 있도록 비워 둡니다.</p>}
+          {isMaterials && !materialsError && <p className="application-preview-note">업체명이 입력된 행의 품질기준 충족여부에 ○가 표시됩니다. 비고는 필요한 경우 기입하세요.</p>}
           <div className="application-preview-status"><span className="document-library-caption">작성 현황</span><h3>{model.complete ? '신청서 작성 완료' : '입력정보를 확인해 주세요'}</h3><p>{model.complete ? '왼쪽 미리보기와 같은 내용으로 PDF를 내려받을 수 있습니다.' : '미입력 항목을 보완하면 PDF를 내려받을 수 있습니다.'}</p></div>
           {!model.complete && <ul className="application-preview-missing">{model.missing.map((item) => <li key={item}>{item}</li>)}</ul>}
           <div className="application-preview-methods"><h3>업체별 경영상태 평가방법</h3><p>공고일 기준 · 업체별 선택 방식 적용</p>{model.methods.map((company, index) => <div key={index}><strong>{company.name || `업체 ${index + 1}`}</strong><span className={company.method ? 'is-complete' : ''}>{company.method === 'credit' ? '신용평가등급' : company.method === 'composite' ? '부채비율 등 재무비율' : '평가정보 확인 필요'}</span>{company.expired && <small>만료된 신용평가는 제외했습니다.</small>}</div>)}</div>

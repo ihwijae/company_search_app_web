@@ -92,11 +92,12 @@ function cellLines(page, lines, column, top, height, { font, size, align = 'left
 function supplierRow(supplier, index, font) {
   if (!supplier) return { names: [], addresses: [], size: 10.5, height: 32 };
   const name = `${SUPPLIER_NUMBERS[index]}${supplier.companyName}`;
+  const qualityMark = supplier.companyName.trim() ? '○' : '';
   for (const size of [10.5, 9, 8]) {
     const names = wrap(name, font, size, COLUMN_WIDTHS[2] - 8);
     const addresses = wrap(supplier.address, font, size, COLUMN_WIDTHS[3] - 8);
     const height = Math.max(32, Math.max(names.length, addresses.length) * size * 1.22 + 7);
-    if (height <= 485) return { names, addresses, size, height };
+    if (height <= 485) return { names, addresses, qualityMark, size, height };
   }
   throw new Error('주요자재 업체명 또는 주소가 한 페이지에 들어가지 않습니다. 입력 내용을 확인해 주세요.');
 }
@@ -127,6 +128,9 @@ function drawTable(page, groups, top, { bold, regular }) {
       if (rowIndex) rule(page, COLUMNS[2], y, COLUMNS[5], y);
       cellLines(page, row.names, 2, y, row.height, { font: regular, size: row.size });
       cellLines(page, row.addresses, 3, y, row.height, { font: regular, size: row.size });
+      if (row.qualityMark) {
+        cellLines(page, [row.qualityMark], 4, y, row.height, { font: regular, size: 10.5, align: 'center' });
+      }
       y -= row.height;
     }
   }
