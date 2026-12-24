@@ -7,10 +7,10 @@ async function request(init) {
 
 export default {
   load: () => request(),
-  saveGroup: (scope, companies, revision) => request({
+  saveGroups: (changes) => request({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope, companies, revision }),
+    body: JSON.stringify({ kind: 'fixed-batch', changes }),
   }),
   saveOwnCorporations: (industry, companies, revision) => request({
     method: 'POST',

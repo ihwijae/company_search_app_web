@@ -155,6 +155,36 @@ async function request(method, body) {
   assert.deepEqual(Object.keys(persisted.groups).sort(), ['eung:under100:부산', mergedKey, 'sobang:100to300:서울'].sort());
   assert.deepEqual((await request('GET')).data.groups[mergedKey].companies, remaining, 'deleted companies stay deleted after migration');
   console.log('PASS: legacy range migration, duplicate notes, shared board lists, stale writes, persistent deletion');
+
+  const batchChanges = [
+    ...['eung', 'tongsin', 'sobang'].map((industry) => ({
+      scope: { ...scope, region: '충남', industry },
+      companies: [{ ...company, note: industry }],
+      revision: 0,
+    })),
+    { scope: { ...scope, region: '경기', range: '100to300' }, companies: [company], revision: 0 },
+    { scope, companies: [], revision: migrated.data.group.revision },
+  ];
+  const saveBatch = (changes) => request('POST', { kind: 'fixed-batch', changes });
+  const beforeBatch = fs.readFileSync(documentPath, 'utf8');
+  assert.equal((await saveBatch([...batchChanges.slice(0, -1), { ...batchChanges.at(-1), revision: 0 }])).status, 409);
+  assert.equal((await saveBatch([batchChanges[0], { ...batchChanges[0], scope: { ...batchChanges[0].scope, region: '충청남도' } }])).status, 400);
+  assert.equal((await saveBatch([batchChanges[0], { ...batchChanges[1], companies: 'invalid' }])).status, 400);
+  assert.equal((await saveBatch([])).status, 400);
+  assert.equal(fs.readFileSync(documentPath, 'utf8'), beforeBatch, 'invalid or stale batch leaves the entire document intact');
+  const savedBatch = await saveBatch(batchChanges);
+  assert.equal(savedBatch.status, 200);
+  assert.equal(savedBatch.data.length, batchChanges.length);
+  const batchDoc = (await request('GET')).data;
+  for (const [index, { key, group }] of savedBatch.data.entries()) {
+    assert.equal(group.revision, batchChanges[index].revision + 1);
+    assert.deepEqual(batchDoc.groups[key], group);
+    assert.deepEqual(group.companies, shared.normalizeFixedCompanyList(batchChanges[index].companies));
+  }
+  assert.deepEqual(batchDoc.groups['sobang:100to300:서울'], persisted.groups['sobang:100to300:서울']);
+  assert.deepEqual(batchDoc.ownCorporations, persisted.ownCorporations);
+  assert.equal((await saveBatch(batchChanges)).status, 409, 'reject retry using old revisions');
+  console.log('PASS: batch save across industries, regions and ranges, batch deletion, and all-or-nothing conflict handling');
   console.log('PASS: own corporation industry-only storage and import, fixed/own data preservation, concurrent writes, duplicates, revisions, deletion');
   console.log('PASS: all owner range mappings (including both MOIS ranges), multi-region board selection, industry/range/region isolation, fixed company API, 17 regions, scope isolation, persistence, notes, deduplication, concurrent saves, stale writes, deletion, validation');
 })().catch((error) => {

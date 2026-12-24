@@ -23,8 +23,9 @@ export default function FixedCompaniesPage() {
   const { notify, confirm } = useFeedback();
   const [ownCorporationsOpen, setOwnCorporationsOpen] = React.useState(false);
   const state = useFixedCompanies({ notify, confirm });
-  const { scope, setScope, loading, saving, error, companies } = state;
+  const { scope, setScope, loading, saving, error, companies, dirtyCount } = state;
   const disabled = loading || saving || Boolean(error);
+  const hasChanges = dirtyCount > 0;
   const industryLabel = FIXED_COMPANY_INDUSTRIES.find((item) => item.value === scope.industry).label;
   const rangeLabel = FIXED_COMPANY_RANGES.find((item) => item.value === scope.range).label;
   const populatedRegions = FIXED_COMPANY_REGIONS.filter((region) => state.countForRegion(region) > 0).length;
@@ -108,14 +109,13 @@ export default function FixedCompaniesPage() {
                   </div>
                   <div className="fixed-companies-list__actions">
                     <button type="button" className="fixed-companies-button fixed-companies-button--secondary" onClick={() => state.setPickerOpen(true)} disabled={disabled}><span aria-hidden="true">＋</span> 업체 추가</button>
-                    <button type="button" className="fixed-companies-button fixed-companies-button--primary" onClick={state.save} disabled={disabled || !state.dirty}>{saving ? '저장 중…' : '설정 저장'}</button>
+                    <button type="button" className="fixed-companies-button fixed-companies-button--primary" onClick={state.save} disabled={disabled || !hasChanges}>{saving ? '저장 중…' : '변경사항 모두 저장'}</button>
                   </div>
                 </div>
                 <div className="fixed-companies-list__status" role="status">
-                  <span className={`fixed-companies-save-status${state.dirty ? ' is-dirty' : ''}`}>
-                    {loading ? '설정을 불러오는 중입니다.' : error ? '설정을 불러오지 못했습니다.' : state.dirty ? '저장하지 않은 변경사항이 있습니다.' : '저장된 설정입니다.'}
+                  <span className={`fixed-companies-save-status${hasChanges ? ' is-dirty' : ''}`}>
+                    {loading ? '설정을 불러오는 중입니다.' : error ? '설정을 불러오지 못했습니다.' : hasChanges ? `${dirtyCount}개 조건에 저장할 변경사항이 있습니다.` : '저장된 설정입니다.'}
                   </span>
-                  {state.dirtyCount > 1 && <span>{state.dirtyCount}개 조건에 저장할 변경사항이 있습니다.</span>}
                 </div>
 
                 {error ? (
@@ -129,10 +129,10 @@ export default function FixedCompaniesPage() {
                     <span className="fixed-companies-empty__icon"><PinIcon /></span>
                     <h3>{scope.region}에 등록된 고정업체가 없습니다.</h3>
                     <p>{industryLabel} · {rangeLabel} 조건에 사용할 업체를 추가해 주세요.<br />업체별 비고도 함께 기록할 수 있습니다.</p>
-                    <button type="button" className="fixed-companies-button fixed-companies-button--primary" onClick={() => state.setPickerOpen(true)}>첫 고정업체 추가</button>
+                    <button type="button" className="fixed-companies-button fixed-companies-button--primary" onClick={() => state.setPickerOpen(true)} disabled={disabled}>첫 고정업체 추가</button>
                   </div>
                 )}
-                <footer className="fixed-companies-list__footer"><span aria-hidden="true">ⓘ</span> 설정은 공종·금액대·지역별로 각각 저장됩니다. 조건을 바꿔도 작성 중인 내용은 유지됩니다.</footer>
+                <footer className="fixed-companies-list__footer"><span aria-hidden="true">ⓘ</span> 조건을 바꿔도 작성 중인 내용은 유지됩니다. 공종·금액대·지역별 변경사항을 한 번에 저장할 수 있습니다.</footer>
               </section>
             </div>
           </div>

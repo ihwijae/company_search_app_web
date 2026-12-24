@@ -1,5 +1,5 @@
 const { sendJson, allowMethods, readJsonBody } = require('../_lib/http');
-const { loadFixedCompanies, saveFixedCompanyGroup } = require('../_lib/fixed-companies-store');
+const { loadFixedCompanies, saveFixedCompanyGroup, saveFixedCompanyGroups } = require('../_lib/fixed-companies-store');
 
 module.exports = async function handler(req, res) {
   if (!['GET', 'POST'].includes(req.method)) {
@@ -7,9 +7,13 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 405, { success: false, message: 'Method not allowed' });
   }
   try {
-    const data = req.method === 'GET'
-      ? await loadFixedCompanies()
-      : await saveFixedCompanyGroup(await readJsonBody(req));
+    if (req.method === 'GET') {
+      return sendJson(res, 200, { success: true, data: await loadFixedCompanies() });
+    }
+    const payload = await readJsonBody(req);
+    const data = payload?.kind === 'fixed-batch'
+      ? await saveFixedCompanyGroups(payload.changes)
+      : await saveFixedCompanyGroup(payload);
     return sendJson(res, 200, { success: true, data });
   } catch (error) {
     return sendJson(res, error.status || (error instanceof SyntaxError ? 400 : 500), {

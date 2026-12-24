@@ -76,47 +76,66 @@ function createRevisionConflict() {
   return error;
 }
 
-function saveFixedCompanyGroup(payload = {}) {
+function saveCompanyGroups(payloads) {
   const task = writeQueue.then(async () => {
     const { normalizeFixedCompanyScope, getFixedCompanyScopeKey, normalizeFixedCompanyList, normalizeCompanyIndustry } = await loadSharedModule();
-    const isOwn = payload.kind === 'own-corporations';
-    const collection = isOwn ? 'ownCorporations' : 'groups';
-    if (!isOwn && LEGACY_RANGES.includes(payload.scope?.range)) throw createRevisionConflict();
-    let scope;
-    try {
-      if (payload.kind && !['fixed', 'own-corporations'].includes(payload.kind)) throw new Error('설정 구분이 올바르지 않습니다.');
-      scope = isOwn ? { industry: normalizeCompanyIndustry(payload.industry) } : normalizeFixedCompanyScope(payload.scope);
-      if (!Array.isArray(payload.companies)) throw new Error('업체 목록이 올바르지 않습니다.');
-    } catch (error) {
-      error.status = 400;
-      throw error;
-    }
-    const key = isOwn ? scope.industry : getFixedCompanyScopeKey(scope);
+    const seenKeys = new Set();
+    const changes = payloads.map((payload) => {
+      const isOwn = payload?.kind === 'own-corporations';
+      const collection = isOwn ? 'ownCorporations' : 'groups';
+      if (!isOwn && LEGACY_RANGES.includes(payload?.scope?.range)) throw createRevisionConflict();
+      try {
+        if (payload?.kind && !['fixed', 'own-corporations'].includes(payload.kind)) throw new Error('설정 구분이 올바르지 않습니다.');
+        if (!Array.isArray(payload?.companies)) throw new Error('업체 목록이 올바르지 않습니다.');
+        const scope = isOwn ? { industry: normalizeCompanyIndustry(payload.industry) } : normalizeFixedCompanyScope(payload.scope);
+        const key = isOwn ? scope.industry : getFixedCompanyScopeKey(scope);
+        if (seenKeys.has(key)) throw new Error('같은 조건의 설정이 중복되었습니다.');
+        seenKeys.add(key);
+        return { collection, scope, key, companies: payload.companies, revision: Number(payload.revision || 0) };
+      } catch (error) {
+        error.status = 400;
+        throw error;
+      }
+    });
+
     const doc = await loadFixedCompanies();
-    const current = doc[collection][key];
-    const revision = Number(current?.revision || 0);
-    if (Number(payload.revision || 0) !== revision) {
-      throw createRevisionConflict();
-    }
-    const group = {
-      ...scope,
-      companies: normalizeFixedCompanyList(payload.companies),
-      revision: revision + 1,
-      updatedAt: new Date().toISOString(),
-    };
-    const next = { ...doc, [collection]: { ...doc[collection], [key]: group } };
+    const updatedAt = new Date().toISOString();
+    const savedGroups = changes.map(({ collection, scope, key, companies, revision }) => {
+      const currentRevision = Number(doc[collection][key]?.revision || 0);
+      if (revision !== currentRevision) throw createRevisionConflict();
+      const group = {
+        ...scope,
+        companies: normalizeFixedCompanyList(companies),
+        revision: currentRevision + 1,
+        updatedAt,
+      };
+      doc[collection][key] = group;
+      return { key, group };
+    });
     const temporaryPath = `${DOCUMENT_PATH}.${randomUUID()}.tmp`;
     try {
-      await writeJsonFile(temporaryPath, next);
+      await writeJsonFile(temporaryPath, doc);
       await fs.rename(temporaryPath, DOCUMENT_PATH);
     } catch (error) {
       await fs.rm(temporaryPath, { force: true }).catch(() => {});
       throw error;
     }
-    return { key, group };
+    return savedGroups;
   });
   writeQueue = task.catch(() => undefined);
   return task;
 }
 
-module.exports = { loadFixedCompanies, saveFixedCompanyGroup };
+async function saveFixedCompanyGroup(payload) {
+  const [saved] = await saveCompanyGroups([payload]);
+  return saved;
+}
+
+async function saveFixedCompanyGroups(changes) {
+  if (!Array.isArray(changes) || !changes.length) {
+    throw Object.assign(new Error('저장할 고정업체 변경사항이 없습니다.'), { status: 400 });
+  }
+  return saveCompanyGroups(changes.map((change) => ({ ...change, kind: 'fixed' })));
+}
+
+module.exports = { loadFixedCompanies, saveFixedCompanyGroup, saveFixedCompanyGroups };

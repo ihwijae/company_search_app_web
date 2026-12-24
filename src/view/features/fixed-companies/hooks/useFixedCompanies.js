@@ -15,8 +15,8 @@ export default function useFixedCompanies({ notify, confirm, kind = 'fixed', ini
   const [error, setError] = React.useState('');
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const key = isOwn ? scope.industry : getFixedCompanyScopeKey(scope);
-  const companies = drafts[key] || groups[key]?.companies || [];
-  const dirtyKeys = Object.keys(drafts).filter((draftKey) => JSON.stringify(drafts[draftKey]) !== JSON.stringify(groups[draftKey]?.companies || []));
+  const companies = drafts[key]?.companies || groups[key]?.companies || [];
+  const dirtyKeys = Object.keys(drafts).filter((draftKey) => JSON.stringify(drafts[draftKey].companies) !== JSON.stringify(groups[draftKey]?.companies || []));
   const dirty = dirtyKeys.includes(key);
 
   const load = React.useCallback(async () => {
@@ -47,7 +47,7 @@ export default function useFixedCompanies({ notify, confirm, kind = 'fixed', ini
     })) return;
     await load();
   };
-  const updateCompanies = (next) => setDrafts((prev) => ({ ...prev, [key]: next }));
+  const updateCompanies = (next) => setDrafts((prev) => ({ ...prev, [key]: { scope, companies: next } }));
   const pickCompany = (picked) => {
     const snapshot = picked.snapshot || {};
     const company = normalizeFixedCompany({
@@ -72,19 +72,26 @@ export default function useFixedCompanies({ notify, confirm, kind = 'fixed', ini
     getFixedCompanyKey(item) === companyKey ? { ...item, note } : item
   )));
   const save = async () => {
-    if (saving || !dirty) return;
+    const keysToSave = isOwn ? dirtyKeys.filter((draftKey) => draftKey === key) : dirtyKeys;
+    if (loading || saving || error || !keysToSave.length) return;
     setSaving(true);
     try {
-      const result = isOwn
-        ? await fixedCompaniesClient.saveOwnCorporations(scope.industry, companies, groups[key]?.revision || 0)
-        : await fixedCompaniesClient.saveGroup(scope, companies, groups[key]?.revision || 0);
-      setGroups((prev) => ({ ...prev, [result.key]: result.group }));
+      const saved = isOwn
+        ? [await fixedCompaniesClient.saveOwnCorporations(scope.industry, companies, groups[key]?.revision || 0)]
+        : await fixedCompaniesClient.saveGroups(keysToSave.map((draftKey) => ({
+          ...drafts[draftKey],
+          revision: groups[draftKey]?.revision || 0,
+        })));
+      const savedGroups = Object.fromEntries(saved.map(({ key: savedKey, group }) => [savedKey, group]));
+      setGroups((prev) => ({ ...prev, ...savedGroups }));
       setDrafts((prev) => {
         const next = { ...prev };
-        delete next[result.key];
+        for (const savedKey of Object.keys(savedGroups)) {
+          if (next[savedKey] === drafts[savedKey]) delete next[savedKey];
+        }
         return next;
       });
-      notify({ type: 'success', message: `${isOwn ? '우리 법인' : scope.region + ' 고정업체'} 설정을 저장했습니다.` });
+      notify({ type: 'success', message: isOwn ? '우리 법인 설정을 저장했습니다.' : `고정업체 설정 ${saved.length}건을 저장했습니다.` });
     } catch (saveError) {
       notify({ type: 'error', message: saveError.message });
     } finally {
@@ -93,7 +100,7 @@ export default function useFixedCompanies({ notify, confirm, kind = 'fixed', ini
   };
   const countForRegion = (region) => {
     const regionKey = getFixedCompanyScopeKey({ ...scope, region });
-    return (drafts[regionKey] || groups[regionKey]?.companies || []).length;
+    return (drafts[regionKey]?.companies || groups[regionKey]?.companies || []).length;
   };
   return {
     scope, setScope, companies, groups, dirty, dirtyCount: dirtyKeys.length,
