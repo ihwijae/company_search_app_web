@@ -1,13 +1,13 @@
 import React from 'react';
 import fixedCompaniesClient from '../../../../shared/fixedCompaniesClient.js';
-import { getFixedCompanyScopeKey, getFixedCompanyKey, normalizeFixedCompany } from '../../../../shared/fixedCompanies.js';
+import { FIXED_COMPANY_RANGES, getFixedCompanyScopeKey, getFixedCompanyKey, normalizeFixedCompany } from '../../../../shared/fixedCompanies.js';
 import { extractManagerNames } from '../../../../utils/companyIndicators.js';
 
 export default function useFixedCompanies({ notify, confirm, kind = 'fixed', initialIndustry = 'eung' }) {
   const isOwn = kind === 'own-corporations';
   const label = isOwn ? '우리 법인' : '고정업체';
   const loadRequestRef = React.useRef(0);
-  const [scope, setScope] = React.useState({ industry: initialIndustry, range: 'under50', region: '서울' });
+  const [scope, setScope] = React.useState({ industry: initialIndustry, range: FIXED_COMPANY_RANGES[0].value, region: '서울' });
   const [groups, setGroups] = React.useState({});
   const [drafts, setDrafts] = React.useState({});
   const [loading, setLoading] = React.useState(true);

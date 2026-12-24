@@ -9,8 +9,9 @@ import { placeRegionEntries } from './placement/regionImport.js';
 export function resolveFixedCompanyRange({ ownerId, menuKey, rangeId }) {
   const rangeKey = String(menuKey || rangeId || '').toLowerCase();
   if (String(ownerId || '').toUpperCase() === 'MOIS'
-    && ['mois-under30', 'mois-30to50'].includes(rangeKey)) return 'under50';
-  return rangeKey.match(/-(under50|50to100|100to300)$/)?.[1] || null;
+    && ['mois-under30', 'mois-30to50'].includes(rangeKey)) return 'under100';
+  if (/-(under50|50to100)$/.test(rangeKey)) return 'under100';
+  return rangeKey.endsWith('-100to300') ? '100to300' : null;
 }
 
 export function resolveFixedCompanyImportScopes(context) {

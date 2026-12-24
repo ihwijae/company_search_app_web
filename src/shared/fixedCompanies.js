@@ -6,8 +6,7 @@ export const FIXED_COMPANY_INDUSTRIES = [
   { value: 'sobang', label: '소방' },
 ];
 export const FIXED_COMPANY_RANGES = [
-  { value: 'under50', label: '50억 미만' },
-  { value: '50to100', label: '50억~100억' },
+  { value: 'under100', label: '100억 미만' },
   { value: '100to300', label: '100억~300억' },
 ];
 export const FIXED_COMPANY_REGIONS = STANDARD_REGION_NAMES;
