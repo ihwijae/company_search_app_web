@@ -6188,6 +6188,7 @@ export default function AgreementBoardWindow({
     ['추정가격', estimatedAmount ? `${formatAmount(estimatedAmount)}원` : ''],
     ['의무지역', safeDutyRegions.join(' / ')],
     ['지분', String(regionDutyRate ?? '').trim() ? formatPercentInput(regionDutyRate) : ''],
+    ['실적만점금액', perfectPerformanceAmount > 0 ? `${formatAmount(Math.round(perfectPerformanceAmount))}원` : ''],
   ];
   const saveNotice = (updates, manualBase) => {
     const nextScope = `${String(updates.ownerId ?? ownerId).toUpperCase()}/${updates.rangeId ?? selectedRangeKey}`;
