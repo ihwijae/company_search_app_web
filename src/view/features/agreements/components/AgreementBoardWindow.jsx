@@ -6194,7 +6194,7 @@ export default function AgreementBoardWindow({
 
   const noticeSummary = [
     ['발주처', ownerLabel],
-    ['공종', industryLabel],
+    ['공종', industryLabel, INDUSTRY_OPTIONS.includes(industryLabel) ? industryLabel : undefined],
     ['공고번호', noticeNo],
     ['공고명', noticeTitle],
     ['추정가격', estimatedAmount ? `${formatAmount(estimatedAmount)}원` : ''],
@@ -6263,10 +6263,10 @@ export default function AgreementBoardWindow({
                 onClick={() => setNoticeDialogOpen(true)}
               >공고정보 입력</button>
               <dl className="board-notice-summary" aria-label="공고 요약" tabIndex={0}>
-                {noticeSummary.map(([label, value]) => (
+                {noticeSummary.map(([label, value, industry]) => (
                   <div key={label} title={value || undefined}>
                     <dt>{label}</dt>
-                    <dd>{value || '—'}</dd>
+                    <dd data-industry={industry}>{value || '—'}</dd>
                   </div>
                 ))}
               </dl>

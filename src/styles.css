@@ -1634,18 +1634,23 @@ button.primary:hover { background: var(--accent-2); }
 .excel-field-block.accent { background: #f4f6ff; border-color: #d5def8; }
 .excel-industry-field[data-industry] select {
   font-weight: 700;
+  background: var(--board-industry-bg, #fff);
+  border-color: var(--board-industry-line, #c8d4e4);
 }
-.excel-industry-field[data-industry='전기'] select {
-  background: #fef9c3;
-  border-color: #fde047;
+:is(.excel-industry-field, .board-notice-summary dd)[data-industry='전기'] {
+  --board-industry-bg: #fef9c3;
+  --board-industry-line: #fde047;
+  --board-industry-text: #854d0e;
 }
-.excel-industry-field[data-industry='통신'] select {
-  background: #e0f2fe;
-  border-color: #7dd3fc;
+:is(.excel-industry-field, .board-notice-summary dd)[data-industry='통신'] {
+  --board-industry-bg: #e0f2fe;
+  --board-industry-line: #7dd3fc;
+  --board-industry-text: #075985;
 }
-.excel-industry-field[data-industry='소방'] select {
-  background: #fee2e2;
-  border-color: #fca5a5;
+:is(.excel-industry-field, .board-notice-summary dd)[data-industry='소방'] {
+  --board-industry-bg: #fee2e2;
+  --board-industry-line: #fca5a5;
+  --board-industry-text: #991b1b;
 }
 .excel-field-block.readonly .readonly-value {
   font-size: 12px;
