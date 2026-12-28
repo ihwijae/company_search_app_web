@@ -128,28 +128,14 @@ export function buildAgreementExportPayload({
   const groupPayloads = groupAssignments.flatMap((memberIds, groupIndex) => {
     const hasMembers = Array.isArray(memberIds) && memberIds.some((uid) => Boolean(uid));
     if (!hasMembers) return [];
-    const summaryEntry = summaryByGroup.get(groupIndex) || null;
-    const resolvedNetCostBonus = (isLHOwner || resolveNetCostBonusConfig(ownerId, selectedRangeKey))
-      ? (summaryEntry?.netCostBonusScore ?? (netCostBonusScore ?? null))
-      : null;
-    const approvalValue = String(groupApprovals[groupIndex] || '').trim();
     const members = memberIds.map((uid, slotIndex) => {
-      if (!uid) {
-        return {
-          slotIndex,
-          role: slotIndex === 0 ? 'representative' : 'member',
-          empty: true,
-        };
+      const role = slotIndex === 0 ? 'representative' : 'member';
+      const entry = uid ? participantMap.get(uid) : null;
+      const candidate = entry?.candidate;
+      const companyName = candidate ? String(sanitizeCompanyName(getCompanyName(candidate, '')) || '').trim() : '';
+      if (!companyName) {
+        return { slotIndex, role, empty: true };
       }
-      const entry = participantMap.get(uid);
-      if (!entry || !entry.candidate) {
-        return {
-          slotIndex,
-          role: slotIndex === 0 ? 'representative' : 'member',
-          empty: true,
-        };
-      }
-      const candidate = entry.candidate;
       const storedShare = groupShares[groupIndex]?.[slotIndex];
       const shareSource = (storedShare !== undefined && storedShare !== null && storedShare !== '')
         ? storedShare
@@ -170,7 +156,6 @@ export function buildAgreementExportPayload({
         )
         : parseNumeric(credibilitySource);
       const isRegionMember = entry.type === 'region' || isDutyRegionCompany(candidate);
-      const companyName = sanitizeCompanyName(getCompanyName(candidate));
       const managerName = getCandidateManagerName(candidate);
       const possibleShareRatio = includePossibleShare
         ? calculatePossibleShareRatio(possibleShareBase, sipyung)
@@ -199,7 +184,7 @@ export function buildAgreementExportPayload({
         });
       return {
         slotIndex,
-        role: slotIndex === 0 ? 'representative' : 'member',
+        role,
         isSplitMember: Boolean(isSplitMember),
         type: entry.type,
         isRegion: Boolean(isRegionMember),
@@ -218,6 +203,8 @@ export function buildAgreementExportPayload({
         qualityScore: qualityScore != null ? Number(qualityScore) : null,
       };
     });
+
+    if (!members.some((member) => !member.empty)) return [];
 
     let qualityPoints = null;
     if (isLHOwner) {
@@ -249,6 +236,10 @@ export function buildAgreementExportPayload({
       }
     }
 
+    const summaryEntry = summaryByGroup.get(groupIndex) || null;
+    const resolvedNetCostBonus = (isLHOwner || resolveNetCostBonusConfig(ownerId, selectedRangeKey))
+      ? (summaryEntry?.netCostBonusScore ?? (netCostBonusScore ?? null))
+      : null;
     const summaryPayload = summaryEntry ? {
       shareSum: summaryEntry.shareSum ?? null,
       shareComplete: Boolean(summaryEntry.shareComplete),
@@ -277,7 +268,7 @@ export function buildAgreementExportPayload({
 
     const payload = {
       index: exportIndex,
-      approval: approvalValue,
+      approval: String(groupApprovals[groupIndex] || '').trim(),
       members,
       summary: summaryPayload,
     };

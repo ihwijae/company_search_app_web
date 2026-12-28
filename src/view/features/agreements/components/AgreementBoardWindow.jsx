@@ -3,7 +3,6 @@ import { resolveCandidateBusinessYears } from '../../../../shared/agreements/cal
 import {
   LH_QUALIFICATION_RULES,
   resolveLhQualificationCriteria,
-  resolveLhQualificationDenominator,
   resolveLhQualificationQualityPoints,
   evaluateLhQualificationQuality,
   resolveLhConstructionExperienceScore as resolveConstructionExperienceScore,
@@ -29,13 +28,12 @@ import useBoardRegionSearch from '../hooks/useBoardRegionSearch.js';
 import useBoardInlineEditing from '../hooks/useBoardInlineEditing.js';
 import useTechnicianScoreWorkflow from '../hooks/useTechnicianScoreWorkflow.js';
 import useLhAwardHistoryWindow from '../hooks/useLhAwardHistoryWindow.js';
-import AmountInput from '../../../../components/AmountInput.jsx';
+import BoardNoticeDialog from './BoardNoticeDialog.jsx';
 import Modal from '../../../../components/Modal.jsx';
 import { useFeedback } from '../../../../components/FeedbackProvider.jsx';
 import { copyDocumentStyles } from '../../../../utils/windowBridge.js';
 import { isWomenOwnedCompany, getQualityBadgeText, extractManagerNames } from '../../../../utils/companyIndicators.js';
 import { generateMany } from '../../../../shared/agreements/generator.js';
-import { AGREEMENT_GROUPS } from '../../../../shared/navigation.js';
 import { sanitizeHtml } from '../../../../shared/sanitizeHtml.js';
 import { normalizeRegionName } from '../../../../shared/regionNormalizer.js';
 import industryAverages from '../../../../shared/industryAverages.json';
@@ -70,7 +68,7 @@ import {
   buildGroupSummaryMetrics,
   computeGroupSummaries,
 } from '../../../../shared/agreements/calculations/groupSummary.js';
-import { calculateBidAmount, usesNetCostBidFloor } from '../../../../shared/agreements/calculations/bidAmount.js';
+import { usesNetCostBidFloor } from '../../../../shared/agreements/calculations/bidAmount.js';
 import { calculateNetCostBonus, resolveNetCostBonusConfig } from '../../../../shared/agreements/calculations/netCostBonus.js';
 import { buildInconMemoText } from '../../../../shared/agreements/calculations/inconMemo.js';
 import { calculateLhSimpleMiscScore } from '../../../../shared/agreements/calculations/lhSimpleMiscScore.js';
@@ -126,10 +124,38 @@ import {
   swapOrMoveBoardEntries,
 } from '../../../../shared/agreements/placement/boardPlacement.js';
 
+import {
+  agreementGroupsForBoard,
+  calculateNoticeBidAmount,
+  formatPlainAmount,
+  industryToFileType,
+  INDUSTRY_OPTIONS,
+  isLhSplitRange,
+  KOREAN_UNIT,
+  LH_SIMPLE_PERFORMANCE_COEFFICIENT,
+  LH_UNDER_50_KEY,
+  LH_50_TO_100_KEY,
+  LH_100_TO_300_KEY,
+  MOIS_UNDER_30_KEY,
+  MOIS_30_TO_50_KEY,
+  MOIS_50_TO_100_KEY,
+  KRAIL_UNDER_50_KEY,
+  KRAIL_50_TO_100_KEY,
+  EX_UNDER_50_KEY,
+  EX_50_TO_100_KEY,
+  normalizeLhRangeKey,
+  parseAmountValue,
+  resolveNoticeBaseAmount,
+  resolveNoticeBidDefaults,
+  resolvePerfectPerformance,
+  resolvePpsRanges,
+  toNumber,
+} from '../model/boardNotice.js';
+
 const resolveBoardDocumentTitle = (noticeTitle) => String(noticeTitle || '').trim() || '협정보드';
 
 const DEFAULT_GROUP_SIZE = 5;
-const MIN_GROUPS = 4;
+const MIN_GROUPS = 50;
 const BID_SCORE_DEFAULT = 65;
 const LH_50_TO_100_BID_SCORE = 45;
 const LH_50_TO_100_SUBCONTRACT_SCORE = LH_QUALIFICATION_RULES.ranges['lh-50to100'].subcontractScore;
@@ -151,35 +177,11 @@ const PERFORMANCE_CAP_VERSION = 4;
 const MANAGEMENT_SCORE_VERSION = 5;
 const LH_QUALITY_DEFAULT_UNDER_100B = LH_QUALIFICATION_RULES.qualityDefault;
 const LH_QUALITY_DEFAULT_OVER_100B = 88;
-const LH_SIMPLE_PERFORMANCE_COEFFICIENT = 3;
 const LH_SIMPLE_REGION_ADJUSTMENT_COEFFICIENT = 1;
 const LH_SIMPLE_REGIONAL_CONTRIBUTION_MAX = 0.8;
-const LH_UNDER_50_KEY = 'lh-under50';
-const LH_50_TO_100_KEY = 'lh-50to100';
-const LH_100_TO_300_KEY = 'lh-100to300';
-const LH_UNDER_50_SHARE_KEY = 'lh-under50-share';
-const LH_50_TO_100_SHARE_KEY = 'lh-50to100-share';
-const PPS_UNDER_50_KEY = 'pps-under50';
-const PPS_50_TO_100_KEY = 'pps-50to100';
-const MOIS_UNDER_30_KEY = 'mois-under30';
-const MOIS_30_TO_50_KEY = 'mois-30to50';
-const MOIS_50_TO_100_KEY = 'mois-50to100';
-const KRAIL_UNDER_50_KEY = 'krail-under50';
-const KRAIL_50_TO_100_KEY = 'krail-50to100';
-const EX_UNDER_50_KEY = 'ex-under50';
-const EX_50_TO_100_KEY = 'ex-50to100';
-const KOREAN_UNIT = 100000000;
 const LH_FULL_SCORE = 95;
 const PPS_FULL_SCORE = 95;
 const SCORE_COMPARISON_EPSILON = 1e-9;
-const INDUSTRY_OPTIONS = ['전기', '통신', '소방'];
-const industryToFileType = (label) => {
-  const normalized = String(label || '').trim();
-  if (normalized === '전기') return 'eung';
-  if (normalized === '통신') return 'tongsin';
-  if (normalized === '소방') return 'sobang';
-  return '';
-};
 const COLUMN_WIDTHS = {
   select: 32,
   order: 40,
@@ -356,18 +358,6 @@ const deriveManagementMax = (managementRules) => {
   return null;
 };
 
-const isLhSplitRange = (rangeKey) => (
-  String(rangeKey || '').toLowerCase() === LH_UNDER_50_SHARE_KEY
-  || String(rangeKey || '').toLowerCase() === LH_50_TO_100_SHARE_KEY
-);
-
-const normalizeLhRangeKey = (rangeKey) => {
-  const normalized = String(rangeKey || '').toLowerCase();
-  if (normalized === LH_UNDER_50_SHARE_KEY) return LH_UNDER_50_KEY;
-  if (normalized === LH_50_TO_100_SHARE_KEY) return LH_50_TO_100_KEY;
-  return normalized;
-};
-
 const resolveLhQualityPoints = (qualityScore, rangeKey) => {
   const score = Number(qualityScore);
   if (!Number.isFinite(score)) return null;
@@ -482,37 +472,6 @@ const shouldBlockCandidateRefreshByNoticeDate = (noticeDateValue, baseDate = new
     noticeDate: parsedNoticeDate,
     cutoffDate,
   };
-};
-
-const parseBidDeadlineParts = (value) => {
-  if (!value) {
-    return { date: '', period: 'AM', hour: '', minute: '' };
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return { date: '', period: 'AM', hour: '', minute: '' };
-  }
-  const pad = (num) => String(num).padStart(2, '0');
-  const hour24 = parsed.getHours();
-  const minute = parsed.getMinutes();
-  const period = hour24 >= 12 ? 'PM' : 'AM';
-  const hour12 = hour24 % 12 || 12;
-  const date = `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`;
-  return { date, period, hour: pad(hour12), minute: pad(minute) };
-};
-
-const buildBidDeadline = (date, period, hour, minute) => {
-  if (!date) return '';
-  if (hour === '' || minute === '') return '';
-  const hourNum = Number(hour);
-  const minuteNum = Number(minute);
-  if (!Number.isFinite(hourNum) || !Number.isFinite(minuteNum)) return null;
-  if (hourNum < 1 || hourNum > 12 || minuteNum < 0 || minuteNum > 59) return null;
-  const hour24 = period === 'PM'
-    ? (hourNum % 12) + 12
-    : (hourNum % 12);
-  const pad = (num) => String(num).padStart(2, '0');
-  return `${date}T${pad(hour24)}:${pad(minuteNum)}`;
 };
 
 const parseKoreanAmount = (text) => {
@@ -760,13 +719,13 @@ const normalizeRuleEntry = (entry = {}) => ({
   snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? { ...entry.snapshot } : null,
 });
 
-const getCompanyName = (company) => (
+const getCompanyName = (company, fallback = '이름 미확인') => (
   company?.name
   || company?.companyName
   || company?.bizName
   || company?.['업체명']
   || company?.['검색된 회사']
-  || '이름 미확인'
+  || fallback
 );
 
 const getRegionLabel = (company) => (
@@ -780,20 +739,6 @@ const getRegionLabel = (company) => (
 
 const normalizeRegion = (value) => {
   return normalizeRegionName(value);
-};
-
-const toNumber = (value) => {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null;
-  }
-  const normalized = String(value)
-    .replace(/[,\s]/g, '')
-    .trim();
-  const match = normalized.match(/-?\d+(?:\.\d+)?/);
-  if (!match) return null;
-  const parsed = Number(match[0]);
-  return Number.isFinite(parsed) ? parsed : null;
 };
 
 const resolveCandidateBizYears = (candidate, evaluationDateRaw) => resolveCandidateBusinessYears(candidate, evaluationDateRaw, { extractAmountValue, toNumber });
@@ -827,13 +772,6 @@ const ensureSheetNameSuffix = (name, fileType) => {
   return base;
 };
 
-const formatPlainAmount = (value) => {
-  const number = toNumber(value);
-  if (number === null) return '';
-  const rounded = Math.round(number);
-  return Number.isFinite(rounded) ? String(rounded) : String(number);
-};
-
 const formatAmount = (value) => {
   const number = toNumber(value);
   if (number === null) return '-';
@@ -855,19 +793,6 @@ const formatPercent = (value) => {
   if (integerDiff < 0.01) return `${Math.round(number)}%`;
   return `${number.toFixed(2)}%`;
 };
-
-const parsePercentValue = (value) => {
-  const number = toNumber(value);
-  if (number === null) return NaN;
-  return number / 100;
-};
-
-const parseAmountValue = (value) => {
-  const parsed = toNumber(value);
-  return parsed === null ? null : parsed;
-};
-
-const normalizeAmountToken = (value) => String(value ?? '').replace(/[,\s]/g, '');
 
 const clampScore = (value, max = MANAGEMENT_SCORE_MAX) => {
   if (value === null || value === undefined) return null;
@@ -1119,19 +1044,7 @@ export default function AgreementBoardWindow({
   smsCompletedAt = '',
   inlineMode = false,
 }) {
-  const [headerCollapsed, setHeaderCollapsed] = React.useState(() => {
-    try {
-      return window.localStorage.getItem('agreementHeaderCollapsed') === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  React.useEffect(() => {
-    try {
-      window.localStorage.setItem('agreementHeaderCollapsed', headerCollapsed ? '1' : '0');
-    } catch {}
-  }, [headerCollapsed]);
+  const [noticeDialogOpen, setNoticeDialogOpen] = React.useState(false);
   const rangeId = _rangeId;
   const boardWindowRef = React.useRef(null);
   const candidateWindowRef = React.useRef(null);
@@ -1214,14 +1127,10 @@ export default function AgreementBoardWindow({
   const [ppsCredibilityModalTarget, setPpsCredibilityModalTarget] = React.useState(null);
   const [ppsCredibilityDraft, setPpsCredibilityDraft] = React.useState({ general: '', construction: '' });
   const ppsCredibilityGeneralRef = React.useRef(null);
-  const [bidDatePart, setBidDatePart] = React.useState('');
-  const [bidTimePeriod, setBidTimePeriod] = React.useState('AM');
-  const [bidHourInput, setBidHourInput] = React.useState('');
-  const [bidMinuteInput, setBidMinuteInput] = React.useState('');
   const [collapsedColumns, setCollapsedColumns] = React.useState(() => ({
     select: false,
     order: false,
-    approval: true,
+    approval: false,
     name: false,
     share: false,
     credibility: false,
@@ -1240,41 +1149,10 @@ export default function AgreementBoardWindow({
   const isKrailOwner = ownerKeyUpper === 'KRAIL';
   const isMoisOwner = ownerKeyUpper === 'MOIS';
   const isExOwner = ownerKeyUpper === 'EX';
-  const agreementGroupsForBoard = React.useMemo(() => (
-    AGREEMENT_GROUPS.map((group) => {
-      if (String(group.ownerId || '').toUpperCase() !== 'LH') return group;
-      const baseItems = Array.isArray(group.items) ? group.items : [];
-      const withSplit = [];
-      baseItems.forEach((item) => {
-        withSplit.push(item);
-        if (item.key === LH_UNDER_50_KEY) {
-          withSplit.push({
-            ...item,
-            key: LH_UNDER_50_SHARE_KEY,
-            label: '50억 미만 - 분담이행방식',
-            rangeLabel: '50억 미만',
-          });
-        }
-        if (item.key === LH_50_TO_100_KEY) {
-          withSplit.push({
-            ...item,
-            key: LH_50_TO_100_SHARE_KEY,
-            label: '50억~100억 - 분담이행방식',
-            rangeLabel: '50억~100억',
-          });
-        }
-      });
-      return {
-        ...group,
-        items: withSplit,
-      };
-    })
-  ), []);
   const selectedGroup = React.useMemo(
     () => agreementGroupsForBoard.find((group) => String(group.ownerId || '').toUpperCase() === ownerKeyUpper) || agreementGroupsForBoard[0],
-    [agreementGroupsForBoard, ownerKeyUpper],
+    [ownerKeyUpper],
   );
-  const ownerSelectValue = selectedGroup?.id || agreementGroupsForBoard[0]?.id || '';
   const ownerLabel = selectedGroup?.label || '';
   const rangeOptions = React.useMemo(() => selectedGroup?.items || [], [selectedGroup]);
   const selectedRangeOption = React.useMemo(() => (
@@ -1345,24 +1223,18 @@ export default function AgreementBoardWindow({
   const isMois30To50 = isMoisOwner && selectedRangeKey === MOIS_30_TO_50_KEY;
   const isMois50To100 = isMoisOwner && selectedRangeKey === MOIS_50_TO_100_KEY;
   const isMoisUnderOr30To50 = isMoisOwner && (selectedRangeKey === MOIS_UNDER_30_KEY || selectedRangeKey === MOIS_30_TO_50_KEY);
-  const isPpsUnder50 = isPpsCriteriaOwner && (selectedRangeKey === PPS_UNDER_50_KEY || selectedRangeKey === 'kgas-under50');
-  const isPps50To100 = isPpsCriteriaOwner && (selectedRangeKey === PPS_50_TO_100_KEY || selectedRangeKey === 'kgas-50to100');
+  const { isPpsUnder50, isPps50To100 } = resolvePpsRanges(ownerKeyUpper, selectedRangeKey);
   const isKrailUnder50 = ownerKeyUpper === 'KRAIL' && selectedRangeKey === KRAIL_UNDER_50_KEY;
   const isKrail50To100 = ownerKeyUpper === 'KRAIL' && selectedRangeKey === KRAIL_50_TO_100_KEY;
   const isLh50To100 = isLHOwner && effectiveSelectedRangeKey === LH_50_TO_100_KEY;
   const isExUnder50 = isExOwner && selectedRangeKey === EX_UNDER_50_KEY;
   const isEx50To100 = isExOwner && selectedRangeKey === EX_50_TO_100_KEY;
-  const showsBidAmountField = !isLHOwner;
-  const showAValueField = (isLHOwner && !isLh100To300) || showsBidAmountField;
-  const hasAValueInput = String(aValue || '').trim() !== '';
   const showPossibleShareLimit = isLHOwner
     ? (isLhUnder50 || isLh50To100 || isLh100To300)
     : usesBidAmountCriteria;
-  const showAValueWarning = showsBidAmountField && !hasAValueInput;
   const showManagementBonus = !isLh100To300 && !isEx50To100;
   const showNetCostBonus = !isLh100To300;
   const netCostBonusConfig = resolveNetCostBonusConfig(ownerId, effectiveSelectedRangeKey);
-  const showNetCostInput = Boolean(netCostBonusConfig);
   const showBidScore = !isLh100To300;
   const showMiscScore = isLh100To300;
   const showConstructionExperience = isLHOwner && !isLh100To300;
@@ -1501,57 +1373,6 @@ export default function AgreementBoardWindow({
   const rangeDisplayLabel = selectedRangeOption?.label || '금액대 선택';
   const entryModeResolved = entryMode === 'sum' ? 'sum' : (entryMode === 'none' ? 'none' : 'ratio');
 
-  const handleOwnerSelectChange = React.useCallback((event) => {
-    const groupId = event.target.value;
-    const group = agreementGroupsForBoard.find((item) => item.id === groupId);
-    if (!group) return;
-    const nextRange = group.items && group.items.length > 0 ? group.items[0].key : null;
-    const nextUpdates = { ownerId: group.ownerId, rangeId: nextRange };
-    if (!usesBidAmountLimit(group.ownerId, nextRange)) {
-      nextUpdates.bidAmount = '';
-      nextUpdates.bidAmountMode = 'auto';
-    }
-    if (typeof onUpdateBoard === 'function') onUpdateBoard(nextUpdates);
-  }, [agreementGroupsForBoard, onUpdateBoard]);
-
-  const handleRangeSelectChange = React.useCallback((event) => {
-    const nextKey = event.target.value || null;
-    if (nextKey === rangeId) return;
-    const nextUpdates = { rangeId: nextKey };
-    if (!usesBidAmountLimit(ownerKeyUpper, nextKey)) {
-      nextUpdates.bidAmount = '';
-      nextUpdates.bidAmountMode = 'auto';
-    }
-    if (typeof onUpdateBoard === 'function') onUpdateBoard(nextUpdates);
-  }, [onUpdateBoard, ownerKeyUpper, rangeId]);
-
-  const handleNoticeNoChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ noticeNo: event.target.value });
-  }, [onUpdateBoard]);
-
-  const handleNoticeTitleChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ noticeTitle: event.target.value });
-  }, [onUpdateBoard]);
-
-  const handleIndustryLabelChange = React.useCallback((event) => {
-    const nextLabel = event.target.value;
-    if (typeof onUpdateBoard !== 'function') return;
-    const payload = { industryLabel: nextLabel };
-    const nextFileType = industryToFileType(nextLabel);
-    if (nextFileType) payload.fileType = nextFileType;
-    onUpdateBoard(payload);
-  }, [onUpdateBoard]);
-
-  const handleSplitIndustryLabelChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard !== 'function') return;
-    onUpdateBoard({ splitIndustryLabel: event.target.value || '' });
-  }, [onUpdateBoard]);
-
-  const handleSplitEntryAmountChange = React.useCallback((value) => {
-    if (typeof onUpdateBoard !== 'function') return;
-    onUpdateBoard({ splitEntryAmount: value || '' });
-  }, [onUpdateBoard]);
-
   React.useEffect(() => {
     if (isLhSplitMode) return;
     if (!splitIndustryLabel && !splitEntryAmount) return;
@@ -1563,74 +1384,6 @@ export default function AgreementBoardWindow({
     () => industryToFileType(industryLabel),
     [industryLabel],
   );
-
-  const handleNoticeDateChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ noticeDate: event.target.value });
-  }, [onUpdateBoard]);
-
-  const updateBidDeadlineFromParts = React.useCallback((date, period, hour, minute) => {
-    if (!date) {
-      if (typeof onUpdateBoard === 'function') onUpdateBoard({ bidDeadline: '' });
-      return;
-    }
-    if (hour === '' || minute === '') return;
-    if (String(hour).length > 2) return;
-    if (String(minute).length < 2) return;
-    const nextValue = buildBidDeadline(date, period, hour, minute);
-    if (nextValue === null) return;
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ bidDeadline: nextValue });
-  }, [onUpdateBoard]);
-
-  const handleBidDatePartChange = React.useCallback((event) => {
-    const nextDate = event.target.value;
-    setBidDatePart(nextDate);
-    updateBidDeadlineFromParts(nextDate, bidTimePeriod, bidHourInput, bidMinuteInput);
-  }, [bidTimePeriod, bidHourInput, bidMinuteInput, updateBidDeadlineFromParts]);
-
-  const handleBidPeriodChange = React.useCallback((event) => {
-    const nextPeriod = event.target.value === 'PM' ? 'PM' : 'AM';
-    setBidTimePeriod(nextPeriod);
-    updateBidDeadlineFromParts(bidDatePart, nextPeriod, bidHourInput, bidMinuteInput);
-  }, [bidDatePart, bidHourInput, bidMinuteInput, updateBidDeadlineFromParts]);
-
-  const handleBidHourChange = React.useCallback((event) => {
-    const nextHour = String(event.target.value || '').replace(/\D/g, '').slice(0, 2);
-    setBidHourInput(nextHour);
-  }, []);
-
-  const handleBidMinuteChange = React.useCallback((event) => {
-    const nextMinute = String(event.target.value || '').replace(/\D/g, '').slice(0, 2);
-    setBidMinuteInput(nextMinute);
-  }, []);
-
-  const commitBidTimeInputs = React.useCallback(() => {
-    const normalizedHour = String(bidHourInput || '').replace(/\D/g, '').slice(0, 2);
-    const rawMinute = String(bidMinuteInput || '').replace(/\D/g, '').slice(0, 2);
-    const normalizedMinute = rawMinute.length === 1 ? `0${rawMinute}` : rawMinute;
-    if (normalizedHour !== bidHourInput) setBidHourInput(normalizedHour);
-    if (normalizedMinute !== bidMinuteInput) setBidMinuteInput(normalizedMinute);
-    updateBidDeadlineFromParts(bidDatePart, bidTimePeriod, normalizedHour, normalizedMinute);
-  }, [bidDatePart, bidHourInput, bidMinuteInput, bidTimePeriod, updateBidDeadlineFromParts]);
-
-  const handleBaseAmountChange = React.useCallback((value) => {
-    // Any direct edit (including clear) means user is overriding auto-base.
-    setBaseTouched(true);
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ baseAmount: value });
-  }, [onUpdateBoard]);
-
-  const handleEstimatedAmountChange = React.useCallback((value) => {
-    // Re-enable auto-base calculation when estimated amount is edited again.
-    setBaseTouched(false);
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ estimatedAmount: value });
-  }, [onUpdateBoard]);
-
-  const handleRatioBaseAmountChange = React.useCallback((value) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ ratioBaseAmount: value });
-  }, [onUpdateBoard]);
-
-  const handleNetCostAmountChange = React.useCallback((value) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ netCostAmount: value });
-  }, [onUpdateBoard]);
 
   const sanitizedMemoHtml = React.useMemo(() => sanitizeHtml(memoHtml || ''), [memoHtml]);
   const memoHasContent = React.useMemo(() => {
@@ -1666,97 +1419,10 @@ export default function AgreementBoardWindow({
     setMemoDraft(memoEditorRef.current.innerHTML);
   }, []);
 
-  const handleAdjustmentRateChange = React.useCallback((event) => {
-    const nextValue = event.target.value;
-    setAdjustmentRateTouched(Boolean(String(nextValue || '').trim()));
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ adjustmentRate: nextValue });
-  }, [onUpdateBoard]);
-
-  const handleNetCostBonusOverrideChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard !== 'function') return;
-    const nextValue = String(event.target.value || '').replace(/[^0-9.]/g, '');
-    if ((nextValue.match(/\./g) || []).length > 1) return;
-    onUpdateBoard({ netCostBonusOverride: nextValue });
-  }, [onUpdateBoard]);
-
-  const handleBidRateChange = React.useCallback((event) => {
-    const nextValue = event.target.value;
-    setBidRateTouched(Boolean(String(nextValue || '').trim()));
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ bidRate: nextValue });
-  }, [onUpdateBoard]);
-
-  const handleRegionDutyRateChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ regionDutyRate: event.target.value });
-  }, [onUpdateBoard]);
-
-  const handleParticipantLimitChange = React.useCallback((event) => {
-    if (typeof onUpdateBoard !== 'function') return;
-    const nextValue = Number(event.target.value);
-    onUpdateBoard({ participantLimit: nextValue, groupSize: nextValue });
-  }, [onUpdateBoard]);
-
   const safeDutyRegions = React.useMemo(
     () => (Array.isArray(dutyRegions) ? dutyRegions.filter((name) => typeof name === 'string' && name.trim()) : []),
     [dutyRegions],
   );
-  const [regionOptions, setRegionOptions] = React.useState([]);
-  const [regionPickerOpen, setRegionPickerOpen] = React.useState(false);
-  const [regionFilter, setRegionFilter] = React.useState('');
-
-  React.useEffect(() => {
-    let canceled = false;
-    const fetchRegions = async () => {
-      try {
-        const data = await searchClient.getRegions(fileType || 'all');
-        if (!Array.isArray(data)) return;
-        const list = data
-          .filter((name) => name && name !== '전체')
-          .map((name) => String(name).trim())
-          .filter(Boolean)
-          .sort((a, b) => a.localeCompare(b, 'ko-KR'));
-        if (!canceled) setRegionOptions(list);
-      } catch {
-        /* ignore */
-      }
-    };
-    fetchRegions();
-    return () => {
-      canceled = true;
-    };
-  }, [fileType]);
-
-  const filteredRegionOptions = React.useMemo(() => {
-    const keyword = regionFilter.trim();
-    if (!keyword) return regionOptions;
-    const lowered = keyword.toLowerCase();
-    return regionOptions.filter((name) => name.toLowerCase().includes(lowered));
-  }, [regionOptions, regionFilter]);
-
-  const handleDutyRegionToggle = React.useCallback((region) => {
-    if (!region || typeof onUpdateBoard !== 'function') return;
-    const exists = safeDutyRegions.includes(region);
-    const updated = exists
-      ? safeDutyRegions.filter((name) => name !== region)
-      : [...safeDutyRegions, region];
-    onUpdateBoard({ dutyRegions: updated });
-  }, [onUpdateBoard, safeDutyRegions]);
-
-  const handleDutyRegionsClear = React.useCallback(() => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ dutyRegions: [] });
-  }, [onUpdateBoard]);
-
-  const toggleRegionPicker = React.useCallback(() => {
-    setRegionPickerOpen((prev) => !prev);
-  }, []);
-
-  const closeRegionModal = React.useCallback(() => {
-    setRegionPickerOpen(false);
-  }, []);
-
-  const handleRegionFilterChange = React.useCallback((event) => {
-    setRegionFilter(event.target.value);
-  }, []);
-
   React.useEffect(() => {
     if (!noticeDate && typeof onUpdateBoard === 'function') {
       const today = new Date();
@@ -1841,14 +1507,13 @@ export default function AgreementBoardWindow({
     if (!open) setCompanyImportOpen(false);
   }, [open]);
   const [editableBidAmount, setEditableBidAmount] = React.useState(bidAmount);
-  const [editableEntryAmount, setEditableEntryAmount] = React.useState(entryAmount);
   const [excelCopying, setExcelCopying] = React.useState(false);
-  const [baseTouched, setBaseTouched] = React.useState(false);
-  const [bidTouched, setBidTouched] = React.useState(false);
+  const noticeScope = `${ownerKeyUpper}/${selectedRangeKey}`;
+  const [manualBaseScope, setManualBaseScope] = React.useState(null);
+  const baseTouched = manualBaseScope === noticeScope;
   const [bidRateTouched, setBidRateTouched] = React.useState(false);
   const [adjustmentRateTouched, setAdjustmentRateTouched] = React.useState(false);
   const baseAutoRef = React.useRef('');
-  const bidAutoRef = React.useRef('');
   const { notify, confirm, showLoading, hideLoading } = useFeedback();
   const confirmBoardAction = useBoardActionConfirmation(portalContainer);
   const searchTargetRef = React.useRef(null);
@@ -1858,45 +1523,12 @@ export default function AgreementBoardWindow({
   const skipAssignmentSyncRef = React.useRef(false);
   const isBidAmountAutoMode = bidAmountMode !== 'manual';
   const netCostBidFloorEnabled = usesNetCostBidFloor(ownerId, selectedRangeKey);
-  const automaticBidCalculation = React.useMemo(() => calculateBidAmount({
-    ownerId,
-    rangeKey: selectedRangeKey,
-    baseAmount: parseAmountValue(baseAmount),
-    bidRate: parsePercentValue(bidRate),
-    adjustmentRate: parsePercentValue(adjustmentRate),
-    aValue: parseAmountValue(aValue),
-    useAValue: hasAValueInput,
-    netCostAmount: parseAmountValue(netCostAmount),
-  }), [ownerId, selectedRangeKey, baseAmount, bidRate, adjustmentRate, aValue, hasAValueInput, netCostAmount]);
+  const automaticBidCalculation = React.useMemo(() => calculateNoticeBidAmount({
+    ownerId, selectedRangeKey, baseAmount, bidRate, adjustmentRate, aValue, netCostAmount,
+  }), [ownerId, selectedRangeKey, baseAmount, bidRate, adjustmentRate, aValue, netCostAmount]);
   const effectiveBidAmount = netCostBidFloorEnabled && isBidAmountAutoMode
     ? formatPlainAmount(automaticBidCalculation.amount)
     : bidAmount;
-
-  const handleAValueChange = React.useCallback((value) => {
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ aValue: value });
-  }, [onUpdateBoard]);
-
-  const handleBidAmountModeChange = React.useCallback((event) => {
-    if (!usesBidAmountCriteria) {
-      setBidTouched(false);
-      bidAutoRef.current = '';
-      setEditableBidAmount('');
-      if (typeof onUpdateBoard === 'function') onUpdateBoard({ bidAmount: '', bidAmountMode: 'auto' });
-      return;
-    }
-    const nextMode = event.target.checked ? 'auto' : 'manual';
-    const updates = { bidAmountMode: nextMode };
-    if (nextMode === 'auto') {
-      const nextAutoValue = formatPlainAmount(automaticBidCalculation.amount);
-      setBidTouched(false);
-      bidAutoRef.current = nextAutoValue;
-      setEditableBidAmount(nextAutoValue);
-      updates.bidAmount = nextAutoValue;
-    } else {
-      setBidTouched(Boolean(String(editableBidAmount || '').trim()));
-    }
-    if (typeof onUpdateBoard === 'function') onUpdateBoard(updates);
-  }, [automaticBidCalculation.amount, editableBidAmount, onUpdateBoard, usesBidAmountCriteria]);
 
   const markSkipAssignmentSync = React.useCallback(() => {
     skipAssignmentSyncRef.current = true;
@@ -1906,10 +1538,6 @@ export default function AgreementBoardWindow({
     if (!message) return;
     notify({ type: 'info', message, portalTarget: portalContainer || null });
   }, [notify, portalContainer]);
-
-  const lhSimplePerformanceCoefficient = isLh100To300
-    ? LH_SIMPLE_PERFORMANCE_COEFFICIENT
-    : null;
 
   const lhRegionalAdjustmentCoefficient = isLh100To300
     ? LH_SIMPLE_REGION_ADJUSTMENT_COEFFICIENT
@@ -1929,95 +1557,10 @@ export default function AgreementBoardWindow({
     return null;
   }, [ownerKeyUpper, ratioBaseAmount, editableBidAmount, effectiveBidAmount, usesBidAmountCriteria, netCostBidFloorEnabled, isBidAmountAutoMode, automaticBidCalculation.amount]);
 
-  const { perfectPerformanceAmount, perfectPerformanceBasis } = React.useMemo(() => {
-    const rangeKey = ownerKeyUpper === 'LH'
-      ? normalizeLhRangeKey(selectedRangeOption?.key)
-      : String(selectedRangeOption?.key || '').toLowerCase();
-    const estimated = parseAmountValue(estimatedAmount) || 0;
-    const base = parseAmountValue(baseAmount) || 0;
+  const { perfectPerformanceAmount, perfectPerformanceBasis } = React.useMemo(() => resolvePerfectPerformance({
+    ownerKeyUpper, selectedRangeKey, estimatedAmount, baseAmount, fileType,
+  }), [ownerKeyUpper, selectedRangeKey, estimatedAmount, baseAmount, fileType]);
 
-    if (isPpsUnder50) {
-      return base > 0
-        ? { perfectPerformanceAmount: base, perfectPerformanceBasis: '기초금액 × 1배' }
-        : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-    }
-    if (isPps50To100) {
-      return base > 0
-        ? { perfectPerformanceAmount: base * 2, perfectPerformanceBasis: '기초금액 × 2배' }
-        : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-    }
-
-    if (ownerKeyUpper === 'MOIS') {
-      if (rangeKey === 'mois-under30' || rangeKey === 'mois-30to50') {
-        return estimated > 0
-          ? { perfectPerformanceAmount: Math.round(estimated * 0.8), perfectPerformanceBasis: '추정가격 × 80%' }
-          : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      }
-      if (rangeKey === 'mois-50to100') {
-        return estimated > 0
-          ? { perfectPerformanceAmount: Math.round(estimated * 1.7), perfectPerformanceBasis: '추정가격 × 1.7배' }
-          : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      }
-    }
-
-    if (ownerKeyUpper === 'LH') {
-      if (rangeKey === LH_UNDER_50_KEY || rangeKey === LH_50_TO_100_KEY) {
-        const normalizedType = String(fileType || '').toLowerCase();
-        return resolveLhQualificationDenominator(base, resolveLhQualificationCriteria({ rangeId: rangeKey, fileType: ['eung', 'tongsin', 'sobang'].includes(normalizedType) ? normalizedType : 'eung' }));
-      }
-      if (rangeKey === LH_100_TO_300_KEY) {
-        const multiplier = lhSimplePerformanceCoefficient || 3;
-        return base > 0
-          ? { perfectPerformanceAmount: base * multiplier, perfectPerformanceBasis: `기초금액 × ${multiplier}배` }
-          : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      }
-    }
-
-    if (ownerKeyUpper === 'KRAIL' && rangeKey === KRAIL_UNDER_50_KEY) {
-      if (base <= 0) return { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      const normalizedType = String(fileType || '').toLowerCase();
-      if (normalizedType === 'sobang') {
-        const threshold = 30 * KOREAN_UNIT;
-        const estimatedValue = parseAmountValue(estimatedAmount) || 0;
-        const multiplier = estimatedValue >= threshold ? 3 : 2;
-        return { perfectPerformanceAmount: base * multiplier, perfectPerformanceBasis: `기초금액 × ${multiplier}배` };
-      }
-      return { perfectPerformanceAmount: base, perfectPerformanceBasis: '기초금액 × 1배' };
-    }
-
-    if (ownerKeyUpper === 'KRAIL' && rangeKey === KRAIL_50_TO_100_KEY) {
-      if (base <= 0) return { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      const normalizedType = String(fileType || '').toLowerCase();
-      if (normalizedType === 'sobang') {
-        return {
-          perfectPerformanceAmount: 50 * KOREAN_UNIT * 3,
-          perfectPerformanceBasis: '설계금액 50억 간주 × 3배',
-        };
-      }
-      return { perfectPerformanceAmount: base * 2, perfectPerformanceBasis: '기초금액 × 2배' };
-    }
-
-    if (ownerKeyUpper === 'EX') {
-      if (rangeKey === EX_UNDER_50_KEY) {
-        return base > 0
-          ? { perfectPerformanceAmount: base, perfectPerformanceBasis: '기초금액 × 1배' }
-          : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      }
-      if (rangeKey === EX_50_TO_100_KEY) {
-        return base > 0
-          ? { perfectPerformanceAmount: base * 2, perfectPerformanceBasis: '기초금액 × 2배' }
-          : { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-      }
-    }
-
-    return { perfectPerformanceAmount: 0, perfectPerformanceBasis: '' };
-  }, [ownerKeyUpper, selectedRangeOption?.key, estimatedAmount, baseAmount, fileType, lhSimplePerformanceCoefficient, isPpsUnder50, isPps50To100]);
-
-  const perfectPerformanceDisplay = React.useMemo(() => {
-    if (!perfectPerformanceAmount || perfectPerformanceAmount <= 0) return '';
-    const formatted = Math.round(perfectPerformanceAmount).toLocaleString();
-    return perfectPerformanceBasis ? `${formatted} (${perfectPerformanceBasis})` : formatted;
-  }, [perfectPerformanceAmount, perfectPerformanceBasis]);
   const qualificationEntryLimitAmount = React.useMemo(() => {
     if (entryModeResolved === 'none') return 0;
     return parseAmountValue(entryAmount) || 0;
@@ -2139,7 +1682,6 @@ export default function AgreementBoardWindow({
 
   const {
     score: netCostBonusScore,
-    notice: netCostBonusNotice,
     penaltyNotice: netCostPenaltyNotice,
   } = React.useMemo(() => calculateNetCostBonus({
     config: netCostBonusConfig,
@@ -2341,7 +1883,7 @@ export default function AgreementBoardWindow({
       });
     });
     return Array.from(map.values());
-  }, [agreementGroupsForBoard, loadFilters.ownerId]);
+  }, [loadFilters.ownerId]);
 
   const isSmsCompleted = String(smsStatus || '').trim().toLowerCase() === 'sent';
 
@@ -2710,20 +2252,9 @@ export default function AgreementBoardWindow({
   ]);
 
   React.useEffect(() => {
-    if (open) {
-      setEditableBidAmount(bidAmount);
-      setEditableEntryAmount(entryAmount);
-    }
-  }, [bidAmount, entryAmount, open]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const parts = parseBidDeadlineParts(bidDeadline);
-    setBidDatePart(parts.date);
-    setBidTimePeriod(parts.period);
-    setBidHourInput(parts.hour);
-    setBidMinuteInput(parts.minute);
-  }, [open, bidDeadline]);
+    if (open) setEditableBidAmount(bidAmount);
+    else setNoticeDialogOpen(false);
+  }, [bidAmount, open]);
 
   React.useEffect(() => {
     if (!memoOpen) return;
@@ -2733,38 +2264,22 @@ export default function AgreementBoardWindow({
   }, [memoOpen]);
 
   React.useEffect(() => {
-    setBaseTouched(false);
-    setBidTouched(false);
+    setManualBaseScope((scope) => scope === noticeScope ? scope : null);
     baseAutoRef.current = '';
-    bidAutoRef.current = '';
-  }, [ownerKeyUpper, selectedRangeKey]);
+  }, [noticeScope]);
 
   React.useEffect(() => {
     if (ownerKeyUpper === 'LH' || usesBidAmountCriteria) return;
-    setBidTouched(false);
-    bidAutoRef.current = '';
     setEditableBidAmount('');
     if ((bidAmount || '') !== '' || (bidAmountMode || 'auto') !== 'auto') {
-      if (typeof onUpdateBoard === 'function') onUpdateBoard({ bidAmount: '', bidAmountMode: 'auto' });
+      onUpdateBoard({ bidAmount: '', bidAmountMode: 'auto' });
     }
   }, [bidAmount, bidAmountMode, onUpdateBoard, ownerKeyUpper, usesBidAmountCriteria]);
 
-  const bidAutoConfig = React.useMemo(() => {
-    if (!usesBidAmountCriteria) return null;
-    if (isPpsUnder50) {
-      return { bidRate: '88.745', adjustmentRate: '101.6', baseMultiplier: 1.1 };
-    }
-    if (isPps50To100) {
-      return { bidRate: '88.745', adjustmentRate: '101.6', baseMultiplier: 1.1 };
-    }
-    if (ownerKeyUpper === 'MOIS' && selectedRangeOption?.key === MOIS_30_TO_50_KEY) {
-      return { bidRate: '88.745', adjustmentRate: '101.6', baseMultiplier: 1.1 };
-    }
-    if (ownerKeyUpper === 'MOIS' && selectedRangeOption?.key === MOIS_50_TO_100_KEY) {
-      return { bidRate: '87.495', adjustmentRate: '101.6', baseMultiplier: 1.1 };
-    }
-    return null;
-  }, [ownerKeyUpper, selectedRangeOption?.key, isPpsUnder50, isPps50To100, usesBidAmountCriteria]);
+  const bidAutoConfig = React.useMemo(
+    () => resolveNoticeBidDefaults(ownerKeyUpper, selectedRangeKey),
+    [ownerKeyUpper, selectedRangeKey],
+  );
 
   React.useEffect(() => {
     if (!bidAutoConfig) return;
@@ -2788,22 +2303,12 @@ export default function AgreementBoardWindow({
 
   React.useEffect(() => {
     if (!bidAutoConfig) return;
-    const estimated = parseAmountValue(estimatedAmount);
-    const autoValue = estimated && estimated > 0
-      ? Math.round(estimated * bidAutoConfig.baseMultiplier)
-      : 0;
-    const autoFormatted = formatPlainAmount(autoValue);
-    const current = baseAmount || '';
-    const lastAuto = baseAutoRef.current;
-    const normalizedCurrent = normalizeAmountToken(current);
-    const normalizedLastAuto = normalizeAmountToken(lastAuto);
-    const normalizedAuto = normalizeAmountToken(autoFormatted);
+    const { autoFormatted, value } = resolveNoticeBaseAmount({
+      estimatedAmount, baseAmount, baseMultiplier: bidAutoConfig.baseMultiplier,
+      lastAuto: baseAutoRef.current, baseTouched,
+    });
     baseAutoRef.current = autoFormatted;
-    if (baseTouched) return;
-    if (normalizedCurrent && normalizedCurrent !== normalizedLastAuto && normalizedCurrent !== normalizedAuto) return;
-    if (normalizedCurrent === normalizedAuto) return;
-    if (!normalizedAuto && !normalizedCurrent) return;
-    if (typeof onUpdateBoard === 'function') onUpdateBoard({ baseAmount: autoFormatted });
+    if (value !== baseAmount) onUpdateBoard({ baseAmount: value });
   }, [bidAutoConfig, estimatedAmount, baseAmount, baseTouched, onUpdateBoard]);
 
   React.useEffect(() => {
@@ -2811,48 +2316,11 @@ export default function AgreementBoardWindow({
     if (!isBidAmountAutoMode) return;
     const autoFormatted = formatPlainAmount(automaticBidCalculation.amount);
     const current = editableBidAmount || '';
-    bidAutoRef.current = autoFormatted;
     if (current === (autoFormatted || '')) return;
     if (!autoFormatted && current === '') return;
     setEditableBidAmount(autoFormatted);
     if (typeof onUpdateBoard === 'function') onUpdateBoard({ bidAmount: autoFormatted });
   }, [bidAutoConfig, automaticBidCalculation.amount, editableBidAmount, isBidAmountAutoMode, onUpdateBoard]);
-
-  const handleBidAmountChange = (value) => {
-    if (!usesBidAmountCriteria) {
-      setEditableBidAmount('');
-      if (onUpdateBoard) onUpdateBoard({ bidAmount: '', bidAmountMode: 'auto' });
-      return;
-    }
-    setEditableBidAmount(value);
-    setBidTouched(true);
-    if (onUpdateBoard) {
-      onUpdateBoard && onUpdateBoard({ bidAmount: value, bidAmountMode: 'manual' });
-    }
-  };
-
-  const handleEntryAmountChange = (value) => {
-    if (entryMode === 'none') return;
-    setEditableEntryAmount(value);
-    if (onUpdateBoard) {
-      onUpdateBoard && onUpdateBoard({ entryAmount: value });
-    }
-  };
-
-  const handleEntryModeChange = (mode) => {
-    const normalized = mode === 'sum'
-      ? 'sum'
-      : (mode === 'none' ? 'none' : 'ratio');
-    if (normalized === entryModeResolved) return;
-    if (normalized === 'none') {
-      setEditableEntryAmount('');
-    }
-    if (onUpdateBoard) {
-      const payload = { entryMode: normalized };
-      if (normalized === 'none') payload.entryAmount = '';
-      onUpdateBoard(payload);
-    }
-  };
 
   const getSharePercent = React.useCallback((groupIndex, slotIndex, candidate) => {
     const stored = groupShares[groupIndex]?.[slotIndex];
@@ -5220,9 +4688,7 @@ export default function AgreementBoardWindow({
     setCandidateDrawerQuery('');
     setMemoDraft('');
     setEditableBidAmount('');
-    setEditableEntryAmount('');
-    setBaseTouched(false);
-    setBidTouched(false);
+    setManualBaseScope(null);
     if (typeof onUpdateBoard === 'function') {
       onUpdateBoard({
         memoHtml: '',
@@ -6724,14 +6190,23 @@ export default function AgreementBoardWindow({
     };
   }, [portalContainer, open, inlineMode]);
 
-  const headerDutySummary = buildDutySummary(safeDutyRegions, regionDutyRate, safeParticipantLimit);
-  const headerSummaryText = [
-    ownerLabel || '',
-    selectedRangeOption?.label || '',
-    industryLabel || '',
-    headerDutySummary || '',
-    estimatedAmount ? `추정 ${formatAmount(estimatedAmount)}` : '',
-  ].filter(Boolean).join(' · ');
+  const noticeSummary = [
+    ['발주처', ownerLabel],
+    ['공종', industryLabel],
+    ['공고번호', noticeNo],
+    ['공고명', noticeTitle],
+    ['추정가격', estimatedAmount ? `${formatAmount(estimatedAmount)}원` : ''],
+    ['의무지역', safeDutyRegions.join(' / ')],
+    ['지분', String(regionDutyRate ?? '').trim() ? formatPercentInput(regionDutyRate) : ''],
+  ];
+  const saveNotice = (updates, manualBase) => {
+    const nextScope = `${String(updates.ownerId ?? ownerId).toUpperCase()}/${updates.rangeId ?? selectedRangeKey}`;
+    if (manualBase !== undefined) setManualBaseScope(manualBase ? nextScope : null);
+    if ('bidRate' in updates) setBidRateTouched(Boolean(String(updates.bidRate).trim()));
+    if ('adjustmentRate' in updates) setAdjustmentRateTouched(Boolean(String(updates.adjustmentRate).trim()));
+    if (Object.keys(updates).length > 0) onUpdateBoard(updates);
+    setNoticeDialogOpen(false);
+  };
   const ppsCredibilityGeneralScore = React.useMemo(() => {
     const value = toNumber(ppsCredibilityDraft.general);
     return value != null ? Math.min(Math.max(value / 3, 0), 1) : 0;
@@ -6760,306 +6235,47 @@ export default function AgreementBoardWindow({
         onClose={() => regionImport.setDialogOpen(false)}
         onImport={regionImport.importCompanies}
       />
-      <div className={`agreement-board-root${headerCollapsed ? ' header-collapsed' : ''}`} ref={rootRef}>
+      {open && noticeDialogOpen && (
+        <BoardNoticeDialog
+          initialNotice={{
+            ownerId, rangeId: selectedRangeKey, fileType, industryLabel, splitIndustryLabel,
+            noticeNo, noticeTitle, noticeDate, bidDeadline, estimatedAmount, baseAmount, ratioBaseAmount,
+            bidAmount, bidAmountMode, adjustmentRate, bidRate, netCostAmount, aValue, netCostBonusOverride,
+            entryAmount, entryMode: entryModeResolved, splitEntryAmount,
+            participantLimit: safeParticipantLimit, dutyRegions: safeDutyRegions, regionDutyRate,
+          }}
+          baseTouched={baseTouched}
+          lastAutoBase={baseAutoRef.current}
+          onSave={saveNotice}
+          onClose={() => setNoticeDialogOpen(false)}
+        />
+      )}
+      <div className="agreement-board-root" ref={rootRef}>
         <div className="excel-board-shell">
           <div className="excel-board-header">
-            <div className="excel-header-grid condensed">
-              <div className="header-stack stack-owner">
-                <div className="excel-select-block excel-owner-field">
-                  <label>발주처</label>
-                  <select value={ownerSelectValue} onChange={handleOwnerSelectChange}>
-                    {agreementGroupsForBoard.map((group) => (
-                      <option key={group.id} value={group.id}>{group.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="excel-select-block">
-                  <label>금액 구간</label>
-                  <select value={selectedRangeKey} onChange={handleRangeSelectChange}>
-                    {rangeOptions.map((item) => (
-                      <option key={item.key} value={item.key}>{item.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="excel-field-block size-xs excel-industry-field" data-industry={industryLabel || ''}>
-                  <span className="field-label">공종</span>
-                  <select className="input" value={industryLabel || ''} onChange={handleIndustryLabelChange}>
-                    <option value="">선택</option>
-                    {INDUSTRY_OPTIONS.map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
-                </div>
-                {isLhSplitMode && (
-                  <div className="excel-field-block size-xs">
-                    <span className="field-label">분담이행방식 공종</span>
-                    <select className="input" value={splitIndustryLabel || ''} onChange={handleSplitIndustryLabelChange}>
-                      <option value="">선택</option>
-                      {INDUSTRY_OPTIONS.map((option) => (
-                        <option key={`split-${option}`} value={option}>{option}</option>
-                      ))}
-                    </select>
+            <div className="board-notice-bar">
+              <button
+                type="button"
+                className="excel-btn primary"
+                aria-haspopup="dialog"
+                onClick={() => setNoticeDialogOpen(true)}
+              >공고정보 입력</button>
+              <dl className="board-notice-summary" aria-label="공고 요약" tabIndex={0}>
+                {noticeSummary.map(([label, value]) => (
+                  <div key={label} title={value || undefined}>
+                    <dt>{label}</dt>
+                    <dd>{value || '—'}</dd>
                   </div>
-                )}
-                <div className="excel-field-block size-xs">
-                  <span className="field-label">지역사</span>
-                  <button type="button" className="excel-btn excel-btn-region" onClick={handleOpenRegionSearch}>
-                    지역사 찾기
-                  </button>
-                </div>
-                <div className="excel-field-block size-xs">
-                  <span className="field-label">실적사(대표사)</span>
-                  <button type="button" className="excel-btn excel-btn-performance" onClick={() => handleOpenRegionSearch('performance')}>
-                    실적사 찾기
-                  </button>
-                </div>
-              </div>
-
-              <div className="header-stack stack-amount">
-                <div className="excel-field-block accent size-lg">
-                  <span className="field-label">추정가격</span>
-                  <AmountInput value={estimatedAmount || ''} onChange={handleEstimatedAmountChange} placeholder="원" />
-                </div>
-                <div className="excel-field-block size-lg">
-                  <span className="field-label">기초금액</span>
-                  {(isPpsCriteriaOwner || isMois30To50 || isMois50To100) && (
-                    <span className="field-label sub">(추정가격 × 1.1배)</span>
-                  )}
-                  <AmountInput value={baseAmount || ''} onChange={handleBaseAmountChange} placeholder="원" />
-                </div>
-                {showAValueField && (
-                  <>
-                    {showNetCostInput && (
-                      <div className="excel-field-block size-lg">
-                        <span className="field-label">순공사원가</span>
-                        <AmountInput value={netCostAmount || ''} onChange={handleNetCostAmountChange} placeholder="원" />
-                      </div>
-                    )}
-                    <div className="excel-field-block size-lg">
-                      <span className="field-label">A값</span>
-                      <AmountInput value={aValue || ''} onChange={handleAValueChange} placeholder="원" />
-                    </div>
-                  </>
-                )}
-              </div>
-
-      <div className="header-stack stack-rate">
-        <div className="excel-field-block size-xs">
-          <span className="field-label">사정율</span>
-          <input className="input" value={adjustmentRate || ''} onChange={handleAdjustmentRateChange} placeholder="예: 101.5" />
-        </div>
-        <div className="excel-field-block size-xs">
-          <span className="field-label">투찰율</span>
-          <input className="input" value={bidRate || ''} onChange={handleBidRateChange} placeholder="예: 86.745" />
-        </div>
-        {showNetCostInput && (
-            <div className="excel-field-block size-xs">
-              <span className="field-label">순공사원가가점</span>
-              <input
-                className="input"
-                value={netCostBonusOverride ?? ''}
-                onChange={handleNetCostBonusOverrideChange}
-                placeholder={formatScore(netCostBonusScore, 2)}
-              />
-              {netCostBonusNotice && (
-                <div className="readonly-note">{netCostBonusNotice}</div>
-              )}
-              {netCostPenaltyNotice && (
-                <div className="readonly-note">올라탈수록 점수 깎임</div>
-              )}
+                ))}
+              </dl>
             </div>
-        )}
-        {isLH && !isLh100To300 && (
-            <div className="excel-field-block size-xs">
-              <span className="field-label">최소 시평액</span>
-              <button type="button" className="excel-btn" onClick={openMinRatingModal}>계산</button>
-            </div>
-        )}
-              </div>
-
-              <div className="header-stack stack-bid">
-                <div className="excel-field-block size-sm">
-                  <span className="field-label">공고일</span>
-                  <input className="input" type="date" value={noticeDate || ''} onChange={handleNoticeDateChange} />
-                </div>
-                <div className={`excel-field-block size-md${!isLH && !usesBidAmountCriteria ? ' bid-amount-disabled-block' : ''}`}>
-                  <div className="bid-amount-label-row">
-                    <span className="field-label">{isLH ? '시공비율기준금액' : '투찰금액'}</span>
-                    {!isLH && usesBidAmountCriteria && (
-                      <label className="bid-auto-toggle" title="투찰금액 자동계산">
-                        <input
-                          type="checkbox"
-                          checked={isBidAmountAutoMode}
-                          onChange={handleBidAmountModeChange}
-                        />
-                        <span className="bid-auto-toggle-icon" aria-hidden="true">↻</span>
-                      </label>
-                    )}
-                  </div>
-                  {isLH ? (
-                    <AmountInput value={ratioBaseAmount || ''} onChange={handleRatioBaseAmountChange} placeholder="원" />
-                  ) : !usesBidAmountCriteria ? (
-                    <>
-                      <input
-                        className="input bid-amount-unused-input"
-                        value="해당 없음"
-                        readOnly
-                        disabled
-                        aria-label="투찰금액 기준 없음"
-                      />
-                      <div className="readonly-note bid-amount-unused-note">가능지분 제한 기준 없음</div>
-                    </>
-                  ) : (
-                    <AmountInput
-                      value={netCostBidFloorEnabled && isBidAmountAutoMode ? effectiveBidAmount : editableBidAmount}
-                      onChange={handleBidAmountChange}
-                      placeholder="원"
-                      disabled={isBidAmountAutoMode}
-                      className={isBidAmountAutoMode ? 'bid-amount-auto-input' : ''}
-                    />
-                  )}
-                  {showAValueWarning && (
-                    <div className="readonly-note a-value-warning-note">A값 반드시 확인하세요!</div>
-                  )}
-                  {netCostBidFloorEnabled && isBidAmountAutoMode && automaticBidCalculation.usesNetCostFloor && (
-                    <div className="readonly-note"><strong>순공사원가 반영금액 적용</strong></div>
-                  )}
-                </div>
-                <div className="excel-field-block size-md">
-                  <span className="field-label">실적만점금액</span>
-                  <input
-                    className="input"
-                    value={perfectPerformanceDisplay}
-                    readOnly
-                    placeholder="금액 입력 시 자동 계산"
-                  />
-                </div>
-              </div>
-
-              <div className="header-stack stack-notice">
-                <div className="excel-field-block notice-merged">
-                  <span className="field-label">공고번호 / 공고명</span>
-                  <div className="notice-combined-box">
-                    <input className="dual" value={noticeNo || ''} onChange={handleNoticeNoChange} placeholder="예: R26BK..." />
-                    <input className="dual" value={noticeTitle || ''} onChange={handleNoticeTitleChange} placeholder="공고명을 입력" />
-                  </div>
-                </div>
-                <div className="excel-field-block size-md">
-                  <span className="field-label">개찰일</span>
-                  <div className="datetime-inputs">
-                    <input
-                      className="input"
-                      type="date"
-                      value={bidDatePart}
-                      onChange={handleBidDatePartChange}
-                    />
-                    <select
-                      className="input"
-                      value={bidTimePeriod}
-                      onChange={handleBidPeriodChange}
-                    >
-                      <option value="AM">오전</option>
-                      <option value="PM">오후</option>
-                    </select>
-                    <input
-                      className="input"
-                      type="text"
-                      inputMode="numeric"
-                      value={bidHourInput}
-                      onChange={handleBidHourChange}
-                      onBlur={commitBidTimeInputs}
-                      placeholder="시"
-                      aria-label="개찰 시"
-                    />
-                    <span className="datetime-sep">:</span>
-                    <input
-                      className="input"
-                      type="text"
-                      inputMode="numeric"
-                      value={bidMinuteInput}
-                      onChange={handleBidMinuteChange}
-                      onBlur={commitBidTimeInputs}
-                      placeholder="분"
-                      aria-label="개찰 분"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="header-stack stack-entry-duty">
-                <div className="excel-field-block entry-amount-block">
-                  <div className="entry-amount-heading">
-                    <span className="field-label">참가자격금액</span>
-                    <span className="field-label mode">산출방식</span>
-                  </div>
-                  <div className="entry-amount-body">
-                    <div className="entry-amount-input">
-                      {entryModeResolved === 'none' ? (
-                        <span className="excel-placeholder">없음</span>
-                      ) : (
-                        <AmountInput value={editableEntryAmount} onChange={handleEntryAmountChange} placeholder="0" />
-                      )}
-                    </div>
-                    <div className="entry-mode-control">
-                      <div className="excel-toggle-group">
-                        <button
-                          type="button"
-                          className={entryModeResolved === 'ratio' ? 'active' : ''}
-                          onClick={() => handleEntryModeChange('ratio')}
-                        >비율제</button>
-                        <button
-                          type="button"
-                          className={entryModeResolved === 'sum' ? 'active' : ''}
-                          onClick={() => handleEntryModeChange('sum')}
-                        >단순합산제</button>
-                        <button
-                          type="button"
-                          className={entryModeResolved === 'none' ? 'active' : ''}
-                          onClick={() => handleEntryModeChange('none')}
-                        >없음</button>
-                      </div>
-                    </div>
-                  </div>
-                  {isLhSplitMode && (
-                    <div className="entry-amount-body" style={{ marginTop: 8 }}>
-                      <div className="entry-amount-input">
-                        <div className="field-label" style={{ marginBottom: 4 }}>분담이행 참가자격</div>
-                        <AmountInput value={splitEntryAmount || ''} onChange={handleSplitEntryAmountChange} placeholder="0" />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="excel-field-block size-xs">
-                  <span className="field-label">참여업체수</span>
-                  <select className="input" value={safeParticipantLimit} onChange={handleParticipantLimitChange}>
-                    {[2, 3, 4, 5].map((count) => (
-                      <option key={count} value={count}>{count}개</option>
-                    ))}
-                  </select>
-                </div>
-                <div className={`excel-field-block duty-combo ${regionPickerOpen ? 'open' : ''}`}>
-                  <div className="duty-combo-header">
-                    <span className="field-label">의무지역 / 의무지분</span>
-                    <div className="picker-actions">
-                      {safeDutyRegions.length > 0 && (
-                        <button type="button" className="excel-btn" onClick={handleDutyRegionsClear}>초기화</button>
-                      )}
-                      <button type="button" className="excel-btn" onClick={toggleRegionPicker}>{regionPickerOpen ? '닫기' : '지역 선택'}</button>
-                    </div>
-                  </div>
-                  <div className="duty-combo-body" title={headerDutySummary || '의무지역 미지정'}>
-                    <span className="duty-summary-text">{headerDutySummary || '의무지역 미지정'}</span>
-                    <div className="duty-rate">
-                      <label>지분(%)</label>
-                      <input className="input" value={regionDutyRate || ''} onChange={handleRegionDutyRateChange} placeholder="예: 49" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
               <div className="excel-toolbar">
               <div className="excel-toolbar-search">
+                <button type="button" className="excel-btn excel-btn-region" onClick={handleOpenRegionSearch}>지역사 찾기</button>
+                <button type="button" className="excel-btn excel-btn-performance" onClick={() => handleOpenRegionSearch('performance')}>실적사 찾기</button>
+                {isLH && !isLh100To300 && (
+                  <button type="button" className="excel-btn" onClick={openMinRatingModal}>최소 시평액 계산</button>
+                )}
                 <button
                   type="button"
                   className={`excel-btn${boardSearchOpen ? ' primary' : ''}`}
@@ -7112,16 +6328,6 @@ export default function AgreementBoardWindow({
             <div className="excel-toolbar-actions">
                 <button
                   type="button"
-                  className={`excel-btn excel-btn-header-toggle${headerCollapsed ? ' active' : ''}`}
-                  onClick={() => setHeaderCollapsed((prev) => !prev)}
-                >{headerCollapsed ? '헤더 펼치기' : '헤더 접기'}</button>
-                {headerCollapsed && (
-                  <div className="excel-header-summary" title={headerSummaryText}>
-                    {headerSummaryText || '요약 정보 없음'}
-                  </div>
-                )}
-                <button
-                  type="button"
                   onClick={handleOpenExportModal}
                   className="excel-btn"
                   disabled={exporting}
@@ -7134,16 +6340,15 @@ export default function AgreementBoardWindow({
                 >협정 문자 생성</button>
                 <button
                   type="button"
-                  className="excel-btn"
+                  className="excel-btn excel-btn-incon-memo"
                   onClick={() => confirmBoardAction('inconMemo', handleGenerateInconMemo)}
-                  style={{ background: '#eef6d8', borderColor: '#b7d48a', color: '#3f5f1e' }}
                 >
                   아이건설넷 메모
                 </button>
                 <button type="button" className="excel-btn" onClick={handleAddGroup}>빈 행 추가</button>
                 <button type="button" className="excel-btn" onClick={handleDeleteGroups}>선택 삭제</button>
                 <button type="button" className="excel-btn" onClick={handleResetGroups}>초기화</button>
-                <button type="button" className="excel-btn" onClick={handleConfirmSaveAgreement}>저장</button>
+                <button type="button" className="excel-btn primary" onClick={handleConfirmSaveAgreement}>저장</button>
                 <button type="button" className="excel-btn excel-btn-load" onClick={openLoadModal}>불러오기</button>
                 <button
                   type="button"
@@ -7989,48 +7194,6 @@ export default function AgreementBoardWindow({
           </div>
         </div>
       </Modal>
-      {regionPickerOpen && (
-        <div className="region-modal-backdrop" onClick={closeRegionModal}>
-          <div className="region-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="region-modal-header">
-              <div>
-                <h3>의무지역 선택</h3>
-                <p>의무지역을 선택하고 지분을 입력해 주세요.</p>
-              </div>
-              <button type="button" className="region-modal-close" onClick={closeRegionModal}>×</button>
-            </div>
-            <div className="region-modal-search">
-              <input
-                className="input"
-                value={regionFilter}
-                onChange={handleRegionFilterChange}
-                placeholder="지역명 검색"
-              />
-              <div className="region-modal-actions">
-                {safeDutyRegions.length > 0 && (
-                  <button type="button" className="excel-btn" onClick={handleDutyRegionsClear}>선택 초기화</button>
-                )}
-                <button type="button" className="excel-btn primary" onClick={closeRegionModal}>선택 완료</button>
-              </div>
-            </div>
-            <div className="region-modal-list">
-              {filteredRegionOptions.length === 0 && (
-                <div className="region-panel-empty">검색 결과가 없습니다.</div>
-              )}
-              {filteredRegionOptions.map((region) => (
-                <label key={region}>
-                  <input
-                    type="checkbox"
-                    checked={safeDutyRegions.includes(region)}
-                    onChange={() => handleDutyRegionToggle(region)}
-                  />
-                  <span>{region}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 

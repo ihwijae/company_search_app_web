@@ -51,9 +51,27 @@ const vm = require('node:vm');
     assert.equal(summary.totalScoreBase, 12 + 13 + otherScores + expected, 'include bonus in agreement total');
     const payload = buildAgreementExportPayload({
       ownerId: 'MOIS', selectedRangeKey: range,
-      groupAssignments: [['member']], participantMap: new Map(),
-      summaryByGroup: new Map([[0, summary]]), netCostBonusScore: expected,
+      groupAssignments: [['missing'], [null, 'unnamed'], [], [null, 'member']],
+      participantMap: new Map([
+        ['unnamed', { candidate: { name: ' ' } }],
+        ['member', { candidate: { name: '검증 업체' } }],
+      ]),
+      summaryByGroup: new Map([[3, summary]]), netCostBonusScore: expected,
+      parseNumeric: () => null,
+      getSharePercent: () => 0,
+      getCandidateManagementScore: () => 12,
+      getCandidatePerformanceAmountForCurrentRange: () => 1000000000,
+      getCandidateSipyungAmount: () => 0,
+      isDutyRegionCompany: () => false,
+      sanitizeCompanyName: (value) => value.trim(),
+      getCompanyName: (company) => company.name,
+      getCandidateManagerName: () => '담당자',
+      getRegionLabel: () => '',
+      normalizeBizNo: identity,
+      getBizNo: () => '',
     });
+    assert.deepEqual(payload.groups.map((group) => group.index), [1], 'skip empty and unnamed rows when numbering agreements');
+    assert.equal(payload.groups[0].members[1].name, '검증 업체_담당자');
     assert.equal(payload.groups[0].summary.netCostBonusScore, expected, 'export the same computed bonus');
   }
   assert.equal(calculate('LH', 'lh-under50-share').score, 1.2);

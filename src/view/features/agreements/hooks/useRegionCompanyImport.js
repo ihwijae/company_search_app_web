@@ -8,10 +8,10 @@ import {
 } from '../../../../shared/agreements/regionCandidateService.js';
 
 const validateImport = (payload) => {
-  if (!payload.dutyRegions?.length) return '협정보드 헤더에서 의무지역을 먼저 선택해 주세요.';
+  if (!payload.dutyRegions?.length) return '공고정보 입력에서 의무지역을 선택하고 저장해 주세요.';
   const params = buildInitialRegionSearchParams(payload);
   return String(params.entryAmount || params.baseAmount || payload.estimatedAmount || '').trim()
-    ? '' : '협정보드 헤더에 공고 금액정보를 먼저 입력해 주세요.';
+    ? '' : '공고정보 입력에서 금액을 입력하고 저장해 주세요.';
 };
 
 const loadCompanies = async (payload, onlyLatest) => {

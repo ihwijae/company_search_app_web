@@ -67,8 +67,8 @@ const getSharedStatus = async ({ force = false } = {}) => {
   return request;
 };
 
-const syncSharedDatasetsIfNeeded = async (fileType) => {
-  if (!shouldUseWebStore()) return null;
+const syncSharedDatasetsIfNeeded = async (fileType, useWebStore = shouldUseWebStore()) => {
+  if (!useWebStore) return null;
   const payload = await getSharedStatus();
   const normalized = normalizeFileType(fileType || 'eung');
   const types = normalized === 'all' ? DATASET_TYPES : [normalized];
@@ -83,6 +83,27 @@ const normalizeRegionsResponse = (payload) => {
   const normalized = normalizeRegionList(source);
   return ['전체', ...normalized];
 };
+
+export async function getWebRegions(fileType, useWebStore = webSearchStore.isAvailable()) {
+  try {
+    if (useWebStore) {
+      await syncSharedDatasetsIfNeeded(fileType, useWebStore);
+      const payload = await webSearchStore.getRegions(normalizeFileType(fileType));
+      return normalizeRegionsResponse(payload);
+    }
+    const query = new URLSearchParams({ fileType }).toString();
+    const payload = await fetchJson(`/api/regions?${query}`);
+    return normalizeRegionsResponse(payload);
+  } catch (error) {
+    console.warn('[searchClient] shared regions failed, clearing local datasets:', error);
+    if (useWebStore) {
+      await webSearchStore.clearDatasets(normalizeFileType(fileType) === 'all' ? DATASET_TYPES : [normalizeFileType(fileType)]);
+      return ['전체'];
+    }
+    const fallback = await webSearchStore.getRegions(fileType);
+    return normalizeRegionsResponse(fallback);
+  }
+}
 
 const buildSingleColumnCsv = (rows) => {
   const escapeCsvCell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -275,24 +296,7 @@ export const searchClient = {
   async getRegions(fileType) {
     const api = getElectronApi();
     if (!api || typeof api.getRegions !== 'function') {
-      try {
-        if (shouldUseWebStore()) {
-          await syncSharedDatasetsIfNeeded(fileType);
-          const payload = await webSearchStore.getRegions(normalizeFileType(fileType));
-          return normalizeRegionsResponse(payload);
-        }
-        const query = new URLSearchParams({ fileType }).toString();
-        const payload = await fetchJson(`/api/regions?${query}`);
-        return normalizeRegionsResponse(payload);
-      } catch (error) {
-        console.warn('[searchClient] shared regions failed, clearing local datasets:', error);
-        if (shouldUseWebStore()) {
-          await webSearchStore.clearDatasets(normalizeFileType(fileType) === 'all' ? DATASET_TYPES : [normalizeFileType(fileType)]);
-          return ['전체'];
-        }
-        const fallback = await webSearchStore.getRegions(fileType);
-        return normalizeRegionsResponse(fallback);
-      }
+      return getWebRegions(fileType, shouldUseWebStore());
     }
     const result = await api.getRegions(fileType);
     return normalizeRegionsResponse(result);

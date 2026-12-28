@@ -8,7 +8,7 @@ const validateImport = (context) => {
     normalizeCompanyIndustry(context.fileType);
     return '';
   } catch {
-    return '협정보드 헤더에서 공종을 먼저 선택해 주세요.';
+    return '공고정보 입력에서 공종을 선택하고 저장해 주세요.';
   }
 };
 const loadCompanies = async (context) => selectOwnCorporationsForBoard(await fixedCompaniesClient.load(), context);
