@@ -28,10 +28,11 @@ import useBoardRegionSearch from '../hooks/useBoardRegionSearch.js';
 import useBoardInlineEditing from '../hooks/useBoardInlineEditing.js';
 import useTechnicianScoreWorkflow from '../hooks/useTechnicianScoreWorkflow.js';
 import useLhAwardHistoryWindow from '../hooks/useLhAwardHistoryWindow.js';
-import BoardNoticeDialog from './BoardNoticeDialog.jsx';
+import BoardNoticeWindow from './BoardNoticeWindow.jsx';
+import useBoardNoticeWindow from '../hooks/useBoardNoticeWindow.js';
 import Modal from '../../../../components/Modal.jsx';
 import { useFeedback } from '../../../../components/FeedbackProvider.jsx';
-import { copyDocumentStyles } from '../../../../utils/windowBridge.js';
+import { activateNamedPopup, copyDocumentStyles } from '../../../../utils/windowBridge.js';
 import { isWomenOwnedCompany, getQualityBadgeText, extractManagerNames } from '../../../../utils/companyIndicators.js';
 import { generateMany } from '../../../../shared/agreements/generator.js';
 import { sanitizeHtml } from '../../../../shared/sanitizeHtml.js';
@@ -1044,7 +1045,7 @@ export default function AgreementBoardWindow({
   smsCompletedAt = '',
   inlineMode = false,
 }) {
-  const [noticeDialogOpen, setNoticeDialogOpen] = React.useState(false);
+  const { noticePortalContainer, openNoticeWindow, closeNoticeWindow } = useBoardNoticeWindow(open);
   const rangeId = _rangeId;
   const boardWindowRef = React.useRef(null);
   const candidateWindowRef = React.useRef(null);
@@ -2255,7 +2256,6 @@ export default function AgreementBoardWindow({
 
   React.useEffect(() => {
     if (open) setEditableBidAmount(bidAmount);
-    else setNoticeDialogOpen(false);
   }, [bidAmount, open]);
 
   React.useEffect(() => {
@@ -2614,24 +2614,24 @@ export default function AgreementBoardWindow({
     setLoadPortalContainer(null);
   }, []);
 
-  const ensureLoadWindow = React.useCallback(() => {
-    if (typeof window === 'undefined') return;
-    if (!loadModalOpen) return;
-    if (loadWindowRef.current && loadWindowRef.current.closed) {
-      loadWindowRef.current = null;
-      setLoadPortalContainer(null);
+  const handleOpenLoadWindow = (event) => {
+    const sourceDocument = event.currentTarget.ownerDocument;
+    const opener = sourceDocument.defaultView;
+    const activeWindow = loadWindowRef.current;
+    const width = Math.min(1520, Math.max(1180, opener.innerWidth - 120));
+    const height = Math.min(1080, Math.max(860, opener.innerHeight - 56));
+    const screenLeft = opener.screenLeft ?? opener.screenX;
+    const screenTop = opener.screenTop ?? opener.screenY;
+    const left = Math.max(32, screenLeft + Math.max(0, (opener.innerWidth - width) / 2) + 48);
+    const top = Math.max(24, screenTop + Math.max(0, (opener.innerHeight - height) / 2));
+    const features = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+    const child = activateNamedPopup(opener, 'company-search-agreement-load', features, activeWindow);
+    if (!child) {
+      showHeaderAlert('협정 불러오기 창을 열 수 없습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.');
+      return;
     }
 
-    if (!loadWindowRef.current) {
-      const width = Math.min(1520, Math.max(1180, window.innerWidth - 120));
-      const height = Math.min(1080, Math.max(860, window.innerHeight - 56));
-      const dualScreenLeft = window.screenLeft !== undefined ? window.screenLeft : window.screenX;
-      const dualScreenTop = window.screenTop !== undefined ? window.screenTop : window.screenY;
-      const left = Math.max(32, dualScreenLeft + Math.max(0, (window.innerWidth - width) / 2) + 48);
-      const top = Math.max(24, dualScreenTop + Math.max(0, (window.innerHeight - height) / 2));
-      const features = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
-      const child = window.open('', 'company-search-agreement-load', features);
-      if (!child) return;
+    if (child !== activeWindow) {
       child.document.title = '협정 불러오기';
       child.document.documentElement.style.height = '100%';
       child.document.documentElement.style.overflow = 'hidden';
@@ -2643,7 +2643,7 @@ export default function AgreementBoardWindow({
       root.id = 'agreement-load-root';
       root.style.height = '100%';
       child.document.body.appendChild(root);
-      copyDocumentStyles(document, child.document);
+      copyDocumentStyles(sourceDocument, child.document);
       loadWindowRef.current = child;
       setLoadPortalContainer(root);
       const handleBeforeUnload = () => {
@@ -2653,19 +2653,9 @@ export default function AgreementBoardWindow({
       };
       child.addEventListener('beforeunload', handleBeforeUnload);
       child.__agreementBoardCleanup = () => child.removeEventListener('beforeunload', handleBeforeUnload);
-    } else {
-      const win = loadWindowRef.current;
-      if (win.document && win.document.readyState === 'complete') {
-        copyDocumentStyles(document, win.document);
-      }
-      if (!loadPortalContainer && win.document) {
-        const existingRoot = win.document.getElementById('agreement-load-root');
-        if (existingRoot) setLoadPortalContainer(existingRoot);
-      }
-      win.document.title = '협정 불러오기';
-      try { win.focus(); } catch {}
     }
-  }, [closeLoadModal, loadModalOpen, loadPortalContainer]);
+    openLoadModal();
+  };
 
   const closeWindow = React.useCallback(() => {
     if (inlineMode) return;
@@ -2769,12 +2759,8 @@ export default function AgreementBoardWindow({
   React.useEffect(() => () => { closeCandidateWindow(); }, [closeCandidateWindow]);
 
   React.useEffect(() => {
-    if (!open || !loadModalOpen) {
-      closeLoadWindow();
-      return;
-    }
-    ensureLoadWindow();
-  }, [open, loadModalOpen, ensureLoadWindow, closeLoadWindow]);
+    if (!open || !loadModalOpen) closeLoadWindow();
+  }, [open, loadModalOpen, closeLoadWindow]);
 
   React.useEffect(() => () => { closeLoadWindow(); }, [closeLoadWindow]);
 
@@ -4676,6 +4662,7 @@ export default function AgreementBoardWindow({
       portalTarget: portalContainer || null,
     });
     if (!ok) return;
+    closeNoticeWindow();
     importUndo.clear();
     setGroupAssignments(buildInitialAssignments());
     setDropTarget(null);
@@ -6207,7 +6194,7 @@ export default function AgreementBoardWindow({
     if ('bidRate' in updates) setBidRateTouched(Boolean(String(updates.bidRate).trim()));
     if ('adjustmentRate' in updates) setAdjustmentRateTouched(Boolean(String(updates.adjustmentRate).trim()));
     if (Object.keys(updates).length > 0) onUpdateBoard(updates);
-    setNoticeDialogOpen(false);
+    closeNoticeWindow();
   };
   const ppsCredibilityGeneralScore = React.useMemo(() => {
     const value = toNumber(ppsCredibilityDraft.general);
@@ -6237,8 +6224,8 @@ export default function AgreementBoardWindow({
         onClose={() => regionImport.setDialogOpen(false)}
         onImport={regionImport.importCompanies}
       />
-      {open && noticeDialogOpen && (
-        <BoardNoticeDialog
+      {open && noticePortalContainer && createPortal(
+        <BoardNoticeWindow
           initialNotice={{
             ownerId, rangeId: selectedRangeKey, fileType, industryLabel, splitIndustryLabel,
             noticeNo, noticeTitle, noticeDate, bidDeadline, estimatedAmount, baseAmount, ratioBaseAmount,
@@ -6249,8 +6236,9 @@ export default function AgreementBoardWindow({
           baseTouched={baseTouched}
           lastAutoBase={baseAutoRef.current}
           onSave={saveNotice}
-          onClose={() => setNoticeDialogOpen(false)}
-        />
+          onClose={closeNoticeWindow}
+        />,
+        noticePortalContainer,
       )}
       <div className="agreement-board-root" ref={rootRef}>
         <div className="excel-board-shell">
@@ -6259,8 +6247,12 @@ export default function AgreementBoardWindow({
               <button
                 type="button"
                 className="excel-btn primary"
-                aria-haspopup="dialog"
-                onClick={() => setNoticeDialogOpen(true)}
+                title="새 창에서 열기"
+                onClick={(event) => {
+                  if (!openNoticeWindow(event.currentTarget.ownerDocument)) {
+                    showHeaderAlert('공고정보 입력 창을 열 수 없습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.');
+                  }
+                }}
               >공고정보 입력</button>
               <dl className="board-notice-summary" aria-label="공고 요약" tabIndex={0}>
                 {noticeSummary.map(([label, value, industry]) => (
@@ -6351,7 +6343,7 @@ export default function AgreementBoardWindow({
                 <button type="button" className="excel-btn" onClick={handleDeleteGroups}>선택 삭제</button>
                 <button type="button" className="excel-btn" onClick={handleResetGroups}>초기화</button>
                 <button type="button" className="excel-btn primary" onClick={handleConfirmSaveAgreement}>저장</button>
-                <button type="button" className="excel-btn excel-btn-load" onClick={openLoadModal}>불러오기</button>
+                <button type="button" className="excel-btn excel-btn-load" onClick={handleOpenLoadWindow}>불러오기</button>
                 <button
                   type="button"
                   className={`excel-btn memo-btn${memoHasContent ? ' active' : ''}`}
@@ -7269,7 +7261,7 @@ export default function AgreementBoardWindow({
         const loaded = await handleLoadAgreement(path);
         if (loaded) {
           clearSelectedGroups();
-          setNoticeDialogOpen(false);
+          closeNoticeWindow();
           setManualBaseScope(null);
           baseAutoRef.current = '';
           setBidRateTouched(false);

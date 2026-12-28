@@ -1852,7 +1852,7 @@ button.primary:hover { background: var(--accent-2); }
 .excel-notice-summary { grid-column: 1 / -1; font-size: 13px; color: #475569; }
 
 /* Agreement board extended styles moved from index.css */
-:where(.agreement-board-root, .board-notice-dialog, .excel-board-search-overlay) {
+:where(.agreement-board-root, .board-notice-window, .excel-board-search-overlay) {
   --board-surface: #fff;
   --board-canvas: #f5f7fb;
   --board-line: #dce4ef;
@@ -2458,7 +2458,7 @@ body.agreement-load-dragging {
   cursor: not-allowed;
 }
 
-:is(.excel-board-header, .board-notice-dialog) button.excel-btn {
+:is(.excel-board-header, .board-notice-window) button.excel-btn {
   background: var(--board-button-bg, var(--board-surface));
   border-color: var(--board-button-line, var(--board-line));
   border-radius: 8px;
@@ -2466,16 +2466,16 @@ body.agreement-load-dragging {
   color: var(--board-button-text, #334662);
 }
 
-:is(.excel-board-header, .board-notice-dialog) button.excel-btn:hover:not(:disabled) {
+:is(.excel-board-header, .board-notice-window) button.excel-btn:hover:not(:disabled) {
   background: var(--board-button-hover, #eef3fa);
   border-color: var(--board-button-hover-line, #b7c9de);
 }
 
-:is(.excel-board-header, .board-notice-dialog) button.excel-btn:disabled {
+:is(.excel-board-header, .board-notice-window) button.excel-btn:disabled {
   box-shadow: none;
 }
 
-:is(.excel-board-header, .board-notice-dialog) .excel-btn.primary {
+:is(.excel-board-header, .board-notice-window) .excel-btn.primary {
   --board-button-bg: var(--board-accent);
   --board-button-line: var(--board-accent);
   --board-button-text: #fff;
@@ -2521,7 +2521,7 @@ body.agreement-load-dragging {
   --board-button-hover-line: #bccfaf;
 }
 
-:is(.excel-board-header, .board-notice-dialog) button:focus-visible,
+:is(.excel-board-header, .board-notice-window) button:focus-visible,
 .board-notice-summary:focus-visible,
 .excel-board-table :is(button, select, input):focus-visible {
   outline: 2px solid var(--board-focus);

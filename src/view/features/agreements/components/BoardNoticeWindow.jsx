@@ -23,7 +23,7 @@ import {
   resolvePerfectPerformance,
   toNumber,
 } from '../model/boardNotice.js';
-import './BoardNoticeDialog.css';
+import './BoardNoticeWindow.css';
 
 function NoticeField({ label, children, wide = false }) {
   return (
@@ -89,8 +89,7 @@ function DutyRegionPicker({ fileType, selected, onChange }) {
   );
 }
 
-export default function BoardNoticeDialog({ initialNotice, baseTouched, lastAutoBase, onSave, onClose }) {
-  const dialogRef = React.useRef(null);
+export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAutoBase, onSave, onClose }) {
   const titleRef = React.useRef(null);
   const [original] = React.useState(initialNotice);
   const [updates, setUpdates] = React.useState({});
@@ -100,11 +99,8 @@ export default function BoardNoticeDialog({ initialNotice, baseTouched, lastAuto
   const [deadlineError, setDeadlineError] = React.useState('');
   const [regionPickerOpen, setRegionPickerOpen] = React.useState(false);
 
-  React.useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog.showModal();
-    titleRef.current.focus();
-    return () => dialog.close();
+  React.useEffect(() => {
+    titleRef.current?.focus();
   }, []);
 
   const draft = { ...original, ...updates };
@@ -181,18 +177,19 @@ export default function BoardNoticeDialog({ initialNotice, baseTouched, lastAuto
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="board-notice-dialog"
-      aria-labelledby="board-notice-dialog-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+    <main
+      className="board-notice-window"
+      aria-labelledby="board-notice-window-title"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+      }}
     >
       <form onSubmit={save}>
-        <header className="board-notice-dialog-header">
-          <h2 id="board-notice-dialog-title" ref={titleRef} tabIndex={-1}>공고정보 입력</h2>
+        <header className="board-notice-window-header">
+          <h2 id="board-notice-window-title" ref={titleRef} tabIndex={-1}>공고정보 입력</h2>
           <button type="button" className="board-notice-close" aria-label="닫기" onClick={onClose}>×</button>
         </header>
-        <div className="board-notice-dialog-body">
+        <div className="board-notice-window-body">
           <fieldset>
             <legend>기본 정보</legend>
             <div className="board-notice-fields">
@@ -366,11 +363,11 @@ export default function BoardNoticeDialog({ initialNotice, baseTouched, lastAuto
             </div>
           </fieldset>
         </div>
-        <footer className="board-notice-dialog-footer">
+        <footer className="board-notice-window-footer">
           <button type="button" className="excel-btn" onClick={onClose}>취소</button>
           <button type="submit" className="excel-btn primary">저장</button>
         </footer>
       </form>
-    </dialog>
+    </main>
   );
 }

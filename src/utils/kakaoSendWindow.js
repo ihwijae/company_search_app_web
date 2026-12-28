@@ -1,3 +1,7 @@
+import { activateNamedPopup } from './windowBridge.js';
+
+let kakaoSendWindow = null;
+
 export function openKakaoSendWindow() {
   if (typeof window === 'undefined') {
     throw new Error('브라우저 환경에서만 카카오톡 전송 창을 열 수 있습니다.');
@@ -11,11 +15,19 @@ export function openKakaoSendWindow() {
   const top = Math.max(32, dualScreenTop + Math.max(0, (window.innerHeight - height) / 3));
   const features = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
   const baseHref = String(window.location.href || '').split('#')[0];
-  const child = window.open(`${baseHref}#/kakao-send?popup=1`, 'company-search-kakao-send', features);
+  const child = activateNamedPopup(window, 'company-search-kakao-send', features, kakaoSendWindow);
   if (!child) {
     throw new Error('카카오톡 전송 창을 열지 못했습니다.');
   }
-  try { child.focus(); } catch {}
+  if (child !== kakaoSendWindow) {
+    const targetUrl = `${baseHref}#/kakao-send?popup=1`;
+    let currentUrl;
+    try { currentUrl = child.location.href; } catch {
+      // The named window may have been navigated away from the app.
+    }
+    if (currentUrl !== targetUrl) child.location.replace(targetUrl);
+    kakaoSendWindow = child;
+  }
   return child;
 }
 

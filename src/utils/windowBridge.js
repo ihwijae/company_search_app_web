@@ -1,3 +1,14 @@
+export function activateNamedPopup(opener, name, features, currentWindow) {
+  // A blank URL reuses the named window without navigating it.
+  const child = opener.open('', name, features) || (currentWindow && !currentWindow.closed ? currentWindow : null);
+  if (child) {
+    try { child.focus(); } catch {
+      // Browsers can decline to move a window to the foreground.
+    }
+  }
+  return child;
+}
+
 /**
  * Copy inline <style> elements and linked stylesheets from the source document
  * to the target document. Helps ensure popup windows inherit the app styling.
