@@ -4,7 +4,7 @@ const path = require('path');
 const { ROOTS } = require('./local-storage');
 
 const SESSION_COOKIE_NAME = 'company_search_sid';
-const DEFAULT_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const DEFAULT_SESSION_TTL_MS = 10 * 60 * 60 * 1000;
 const SESSION_TTL_MS = Number(process.env.AUTH_SESSION_TTL_MS || DEFAULT_SESSION_TTL_MS);
 const sessions = new Map();
 

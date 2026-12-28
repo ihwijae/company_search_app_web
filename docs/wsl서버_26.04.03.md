@@ -35,7 +35,7 @@ npm run auth:create-user
   - `POST /api/auth?action=login`
   - `POST /api/auth?action=logout`
 - 세션 쿠키 기반 인증 적용(`HttpOnly`, `SameSite=Lax`).
-- 세션 TTL 기본값: `8시간` (`AUTH_SESSION_TTL_MS`로 변경 가능).
+- 세션 TTL 기본값: `10시간` (`AUTH_SESSION_TTL_MS`로 변경 가능).
 - `/api/auth` 제외 모든 `/api/*` 요청은 인증 필요(미인증 시 `401`).
 
 ### 2-3. 로그인 UI
