@@ -2281,6 +2281,17 @@ body.agreement-load-dragging {
   flex-wrap: wrap;
   gap: 8px;
 }
+.excel-toolbar-actions .excel-btn-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+}
+.excel-btn-export img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
 .excel-toolbar-search {
   display: flex;
   align-items: center;

@@ -1,4 +1,5 @@
 import React from 'react';
+import excelIcon from '../../../../assets/excel.png';
 import { resolveCandidateBusinessYears } from '../../../../shared/agreements/calculations/businessYears.js';
 import {
   LH_QUALIFICATION_RULES,
@@ -6323,9 +6324,13 @@ export default function AgreementBoardWindow({
                 <button
                   type="button"
                   onClick={handleOpenExportModal}
-                  className="excel-btn"
+                  className="excel-btn excel-btn-export"
+                  aria-label="엑셀로 내보내기"
+                  title="엑셀로 내보내기"
                   disabled={exporting}
-                >엑셀로 내보내기</button>
+                >
+                  <img src={excelIcon} alt="" />
+                </button>
                 <button
                   type="button"
                   className="excel-btn"

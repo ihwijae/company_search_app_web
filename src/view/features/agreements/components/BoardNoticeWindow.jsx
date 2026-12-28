@@ -234,7 +234,7 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
                 {deadlineError && <small className="board-notice-warning" role="alert">{deadlineError}</small>}
               </div>
               {draft.fileType !== original.fileType && (
-                <p className="board-notice-warning is-wide" role="status">공종 변경을 저장하면 기존 후보와 업체 배치가 초기화됩니다.</p>
+                <p className="board-notice-warning is-wide" role="status">공종 변경을 반영하면 기존 후보와 업체 배치가 초기화됩니다.</p>
               )}
             </div>
           </fieldset>
@@ -365,7 +365,7 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
         </div>
         <footer className="board-notice-window-footer">
           <button type="button" className="excel-btn" onClick={onClose}>취소</button>
-          <button type="submit" className="excel-btn primary">저장</button>
+          <button type="submit" className="excel-btn primary">반영</button>
         </footer>
       </form>
     </main>
