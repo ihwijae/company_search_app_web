@@ -1808,6 +1808,7 @@ export default function AgreementBoardWindow({
     noticeDate,
     baseAmount,
     bidAmount: effectiveBidAmount,
+    bidAmountMode,
     ratioBaseAmount,
     bidRate,
     adjustmentRate,
@@ -1822,6 +1823,7 @@ export default function AgreementBoardWindow({
     safeGroupSize,
     fileType,
     netCostAmount,
+    netCostBonusOverride,
     aValue,
     memoHtml,
     checkedCompanyKeys,
@@ -7265,7 +7267,14 @@ export default function AgreementBoardWindow({
       error={loadError}
       onLoad={async (path) => {
         const loaded = await handleLoadAgreement(path);
-        if (loaded) clearSelectedGroups();
+        if (loaded) {
+          clearSelectedGroups();
+          setNoticeDialogOpen(false);
+          setManualBaseScope(null);
+          baseAutoRef.current = '';
+          setBidRateTouched(false);
+          setAdjustmentRateTouched(false);
+        }
         importUndo.clear();
       }}
       onSetSmsStatus={handleSetLoadItemSmsStatus}
