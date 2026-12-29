@@ -37,7 +37,17 @@ import { activateNamedPopup, copyDocumentStyles } from '../../../../utils/window
 import { isWomenOwnedCompany, getQualityBadgeText, extractManagerNames } from '../../../../utils/companyIndicators.js';
 import { generateMany } from '../../../../shared/agreements/generator.js';
 import { sanitizeHtml } from '../../../../shared/sanitizeHtml.js';
-import { normalizeRegionName } from '../../../../shared/regionNormalizer.js';
+import { extractAmountValue, extractValue, getBizNo, getCompanyName, getRegionLabel, normalizeBizNo } from '../../../../shared/agreements/boardCandidateFields.js';
+import {
+  buildBoardParticipants,
+  buildDutyRegionSet,
+  DEFAULT_GROUP_SIZE,
+  isCompanyInDutyRegion,
+  isSplitAssignmentSlot,
+  resolveBoardGroupSize,
+  resolveBoardParticipantLimit,
+} from '../../../../shared/agreements/boardParticipants.js';
+import { buildBoardSmsItems } from '../../../../shared/agreements/boardSms.js';
 import industryAverages from '../../../../shared/industryAverages.json';
 import searchClient from '../../../../shared/searchClient.js';
 import formulasClient from '../../../../shared/formulasClient.js';
@@ -156,7 +166,6 @@ import {
 
 const resolveBoardDocumentTitle = (noticeTitle) => String(noticeTitle || '').trim() || '협정보드';
 
-const DEFAULT_GROUP_SIZE = 5;
 const MIN_GROUPS = 50;
 const BID_SCORE_DEFAULT = 65;
 const LH_50_TO_100_BID_SCORE = 45;
@@ -713,36 +722,6 @@ const getCandidateSipyungAmount = (candidate) => resolveCandidateSipyungAmount(c
 
 const getCandidateCreditGrade = (candidate) => extractCreditGrade(candidate);
 
-const normalizeRuleEntry = (entry = {}) => ({
-  bizNo: entry.bizNo ? String(entry.bizNo) : '',
-  name: entry.name ? String(entry.name) : '',
-  note: entry.note ? String(entry.note) : '',
-  region: entry.region ? String(entry.region) : '',
-  snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? { ...entry.snapshot } : null,
-});
-
-const getCompanyName = (company, fallback = '이름 미확인') => (
-  company?.name
-  || company?.companyName
-  || company?.bizName
-  || company?.['업체명']
-  || company?.['검색된 회사']
-  || fallback
-);
-
-const getRegionLabel = (company) => (
-  company?.region
-  || company?.['대표지역']
-  || company?.['지역']
-  || company?.snapshot?.['대표지역']
-  || company?.snapshot?.['지역']
-  || '지역 미지정'
-);
-
-const normalizeRegion = (value) => {
-  return normalizeRegionName(value);
-};
-
 const resolveCandidateBizYears = (candidate, evaluationDateRaw) => resolveCandidateBusinessYears(candidate, evaluationDateRaw, { extractAmountValue, toNumber });
 
 const formatScore = (score, digits = 3) => {
@@ -819,46 +798,6 @@ const getCandidatePerformanceAmount = (candidate) => resolveCandidatePerformance
 });
 
 
-const extractValue = (candidate, keys = []) => {
-  if (!candidate) return null;
-  for (const key of keys) {
-    if (candidate[key] !== undefined && candidate[key] !== null && candidate[key] !== '') {
-      return candidate[key];
-    }
-    if (candidate.snapshot && candidate.snapshot[key] !== undefined && candidate.snapshot[key] !== null && candidate.snapshot[key] !== '') {
-      return candidate.snapshot[key];
-    }
-  }
-  return null;
-};
-
-const extractByKeywords = (candidate, keywordGroups = []) => {
-  if (!candidate || typeof candidate !== 'object') return null;
-  for (const keywords of keywordGroups) {
-    for (const key of Object.keys(candidate)) {
-      if (typeof key !== 'string') continue;
-      const normalized = key.replace(/\s+/g, '').toLowerCase();
-      if (!normalized) continue;
-      if (keywords.some((keyword) => normalized.includes(keyword))) {
-        const value = candidate[key];
-        if (value !== undefined && value !== null && value !== '') return value;
-      }
-    }
-  }
-  return null;
-};
-
-const extractAmountValue = (candidate, directKeys = [], keywordGroups = []) => {
-  const direct = extractValue(candidate, directKeys);
-  if (direct !== null && direct !== undefined && direct !== '') return direct;
-  const sources = [candidate, candidate?.snapshot].filter(Boolean);
-  for (const source of sources) {
-    const value = extractByKeywords(source, keywordGroups);
-    if (value !== null && value !== undefined && value !== '') return value;
-  }
-  return null;
-};
-
 const resolveSummaryStatusFromMap = (statusMap) => {
   if (!statusMap || typeof statusMap !== 'object') return '';
   const keyStatuses = [
@@ -922,26 +861,6 @@ const CANDIDATE_REFRESH_PRESERVE_KEYS = new Set([
   'selectedRegion',
 ]);
 
-const getBizNo = (company = {}) => {
-  const raw = company.bizNo
-    || company.biz_no
-    || company.bizno
-    || company.bizNumber
-    || company.biznumber
-    || company.businessNumber
-    || company['사업자번호']
-    || company['사업자 번호']
-    || company['사업자등록번호']
-    || company['사업자등록 번호']
-    || company['법인등록번호']
-    || company['법인등록 번호']
-    || company['법인번호'];
-  if (raw === null || raw === undefined) return '';
-  return typeof raw === 'number' ? String(raw) : String(raw || '').trim();
-};
-
-const normalizeBizNo = (value) => (value ? String(value).replace(/[^0-9]/g, '') : '');
-
 const pickCandidateRefreshPreservedFields = (candidate = {}) => {
   const preserved = {};
   Object.keys(candidate || {}).forEach((key) => {
@@ -952,39 +871,6 @@ const pickCandidateRefreshPreservedFields = (candidate = {}) => {
   return preserved;
 };
 
-const isRegionExplicitlySelected = (candidate) => {
-  if (!candidate || typeof candidate !== 'object') return false;
-  const flagKeys = ['regionSelected', 'isRegionSelected', '_regionSelected', 'selectedRegion'];
-  for (const key of flagKeys) {
-    if (candidate[key] === true || candidate[key] === 'Y') return true;
-  }
-  const textKeys = ['지역선택', '지역지정'];
-  for (const key of textKeys) {
-    const value = candidate[key];
-    if (typeof value === 'string') {
-      const trimmed = value.trim();
-      if (trimmed === '선택' || trimmed === 'Y' || trimmed === '사용') return true;
-    }
-  }
-  return false;
-};
-
-
-const buildEntryUid = (prefix, candidate, index, seen) => {
-  const rawId = candidate?.id
-    || candidate?.bizNo
-    || candidate?.사업자번호
-    || candidate?.companyCode
-    || candidate?.companyId
-    || candidate?.['검색된 회사']
-    || candidate?.['업체명']
-    || `${prefix}-${index}`;
-  const base = `${prefix}-${String(rawId).trim() || index}`;
-  const count = seen.get(base) || 0;
-  const uid = count === 0 ? base : `${base}-${count + 1}`;
-  seen.set(base, count + 1);
-  return uid;
-};
 const buildBoardSearchKey = (groupIndex, slotIndex) => `${groupIndex}:${slotIndex}`;
 const buildCompanyCheckKey = (candidate, uid) => {
   const bizNo = normalizeBizNo(getBizNo(candidate));
@@ -1727,23 +1613,12 @@ export default function AgreementBoardWindow({
     () => resolveBoardConstraintRules(AGREEMENT_BAN_CONFIG),
     [],
   );
-  const safeGroupSize = React.useMemo(() => {
-    const parsed = Number(groupSize);
-    if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_GROUP_SIZE;
-    return Math.max(1, Math.floor(parsed));
-  }, [groupSize]);
-  const safeParticipantLimit = React.useMemo(() => {
-    const parsed = Number(participantLimit);
-    const fallback = Math.min(DEFAULT_GROUP_SIZE, safeGroupSize);
-    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
-    const clamped = Math.min(Math.max(Math.floor(parsed), 2), Math.min(5, safeGroupSize));
-    return clamped;
-  }, [participantLimit, safeGroupSize]);
-  const isSplitAssignedSlot = React.useCallback((slotIndex) => (
-    isLhSplitMode
-    && safeParticipantLimit === 5
-    && Number(slotIndex) === 4
-  ), [isLhSplitMode, safeParticipantLimit]);
+  const safeGroupSize = resolveBoardGroupSize(groupSize);
+  const safeParticipantLimit = resolveBoardParticipantLimit(participantLimit, safeGroupSize);
+  const isSplitAssignedSlot = React.useCallback(
+    (slotIndex) => isSplitAssignmentSlot(slotIndex, isLhSplitMode, safeParticipantLimit),
+    [isLhSplitMode, safeParticipantLimit],
+  );
 
   React.useEffect(() => {
     if (typeof onUpdateBoard !== 'function') return;
@@ -1784,6 +1659,7 @@ export default function AgreementBoardWindow({
     loadModalOpen,
     loadFilters,
     loadItems: filteredLoadItems,
+    allLoadItems,
     loadBusy,
     loadError,
     dutyRegionOptions,
@@ -2804,30 +2680,11 @@ export default function AgreementBoardWindow({
     win.document.title = resolveBoardDocumentTitle(noticeTitle);
   }, [inlineMode, noticeTitle, open]);
 
-  const dutyRegionSet = React.useMemo(() => {
-    const entries = Array.isArray(dutyRegions) ? dutyRegions : [];
-    return new Set(entries.map((entry) => normalizeRegion(entry)).filter(Boolean));
-  }, [dutyRegions]);
-
-  const pinnedSet = React.useMemo(() => new Set(pinned || []), [pinned]);
-  const excludedSet = React.useMemo(() => new Set(excluded || []), [excluded]);
-
-  const representativeCandidatesRaw = React.useMemo(
-    () => (candidates || []).filter((candidate) => candidate && !excludedSet.has(candidate.id)),
-    [candidates, excludedSet],
+  const dutyRegionSet = React.useMemo(() => buildDutyRegionSet(dutyRegions), [dutyRegions]);
+  const isDutyRegionCompany = React.useCallback(
+    (company) => isCompanyInDutyRegion(company, dutyRegionSet),
+    [dutyRegionSet],
   );
-
-  const isDutyRegionCompany = React.useCallback((company) => {
-    if (!company) return false;
-    if (dutyRegionSet.size === 0) return false;
-    const region = normalizeRegion(getRegionLabel(company));
-    if (!region) return false;
-    if (dutyRegionSet.has(region)) return true;
-    for (const entry of dutyRegionSet.values()) {
-      if (region.startsWith(entry) || entry.startsWith(region)) return true;
-    }
-    return false;
-  }, [dutyRegionSet]);
 
   const getEffectiveCredibilityValue = React.useCallback((groupIndex, slotIndex, candidate) => {
     if (!isLh100To300) return getCredibilityValue(groupIndex, slotIndex);
@@ -2867,224 +2724,16 @@ export default function AgreementBoardWindow({
     getCandidatePerformanceAmountForCurrentRange,
   ]);
 
-  const representativeCandidates = React.useMemo(
-    () => representativeCandidatesRaw.filter((candidate) => (
-      candidate && !isDutyRegionCompany(candidate)
-    )),
-    [representativeCandidatesRaw, isDutyRegionCompany],
+  const { representativeEntries, regionEntries, participantMap } = React.useMemo(
+    () => buildBoardParticipants({ candidates, pinned, excluded, alwaysInclude, dutyRegionSet }),
+    [candidates, pinned, excluded, alwaysInclude, dutyRegionSet],
   );
 
-  const regionCandidates = React.useMemo(
-    () => representativeCandidatesRaw.filter((candidate) => (
-      candidate && isDutyRegionCompany(candidate)
-    )),
-    [representativeCandidatesRaw, isDutyRegionCompany],
-  );
-
-  const regionCandidateKeys = React.useMemo(() => {
-    const bizSet = new Set();
-    const nameSet = new Set();
-    regionCandidates.forEach((candidate) => {
-      const bizNo = normalizeBizNo(getBizNo(candidate));
-      if (bizNo) bizSet.add(bizNo);
-      const nameKey = String(getCompanyName(candidate) || '').trim().toLowerCase();
-      if (nameKey) nameSet.add(nameKey);
-    });
-    return { bizSet, nameSet };
-  }, [regionCandidates]);
-
-  const alwaysIncludeItems = React.useMemo(() => (
-    Array.isArray(alwaysInclude)
-      ? alwaysInclude.filter((item) => item && (item.bizNo || item.name)).map((item) => normalizeRuleEntry(item))
-      : []
-  ), [alwaysInclude]);
-
-  const alwaysIncludeMap = React.useMemo(() => {
-    const map = new Map();
-    alwaysIncludeItems.forEach((entry) => {
-      const bizKey = normalizeBizNo(entry.bizNo);
-      const nameKey = String(entry.name || '').trim().toLowerCase();
-      if (bizKey && !map.has(`biz:${bizKey}`)) map.set(`biz:${bizKey}`, entry);
-      if (nameKey && !map.has(`name:${nameKey}`)) map.set(`name:${nameKey}`, entry);
-    });
-    return map;
-  }, [alwaysIncludeItems]);
-
-  const { representativeEntries, extraRegionCandidates } = React.useMemo(() => {
-    const seen = new Map();
-    const matchedRuleBiz = new Set();
-    const repEntries = representativeCandidates.map((candidate, index) => {
-      const bizNo = normalizeBizNo(getBizNo(candidate));
-      const nameKey = String(getCompanyName(candidate) || '').trim().toLowerCase();
-      const pinnedEntry = (bizNo && alwaysIncludeMap.get(`biz:${bizNo}`))
-        || (nameKey && alwaysIncludeMap.get(`name:${nameKey}`))
-        || null;
-      const pinnedByRule = !!pinnedEntry;
-      if (pinnedByRule && bizNo) matchedRuleBiz.add(bizNo);
-      return {
-        uid: buildEntryUid('rep', candidate, index, seen),
-        candidate,
-        type: 'representative',
-        pinned: pinnedSet.has(candidate?.id) || pinnedByRule,
-        ruleSnapshot: pinnedEntry?.snapshot || null,
-      };
-    });
-
-    const regionExtras = [];
-
-    let syntheticIndex = representativeCandidates.length;
-    alwaysIncludeItems.forEach((item) => {
-      const bizNo = normalizeBizNo(item.bizNo);
-      const nameKey = String(item.name || '').trim().toLowerCase();
-      const alreadyRepresented = (bizNo && (matchedRuleBiz.has(bizNo) || regionCandidateKeys.bizSet.has(bizNo)))
-        || repEntries.some((entry) => {
-          const entryBiz = normalizeBizNo(getBizNo(entry.candidate));
-          const entryName = String(getCompanyName(entry.candidate) || '').trim().toLowerCase();
-          if (bizNo && entryBiz === bizNo) return true;
-          if (nameKey && entryName === nameKey) return true;
-          return false;
-        })
-        || (nameKey && regionCandidateKeys.nameSet.has(nameKey));
-      if (alreadyRepresented) return;
-
-      const snapshot = item.snapshot && typeof item.snapshot === 'object' ? { ...item.snapshot } : null;
-      let candidate;
-      if (snapshot) {
-        candidate = { ...snapshot };
-        if (!candidate['검색된 회사'] && item.name) candidate['검색된 회사'] = item.name;
-        if (!candidate['사업자번호'] && bizNo) candidate['사업자번호'] = bizNo;
-      } else {
-        candidate = {
-          bizNo: item.bizNo || '',
-          사업자번호: item.bizNo || '',
-          name: item.name || item.bizNo || '대표사',
-          업체명: item.name || item.bizNo || '대표사',
-          '검색된 회사': item.name || item.bizNo || '대표사',
-          대표지역: item.region || '',
-          region: item.region || '',
-          note: item.note || '',
-        };
-      }
-      candidate.id = candidate.id || (bizNo ? `rules:${bizNo}` : undefined);
-      candidate._synthetic = true;
-      const canonicalSipyung = candidate._sipyung ?? extractAmountValue(
-        candidate,
-        ['_sipyung', 'sipyung', '시평', '시평액', '시평액(원)', '시평금액', '기초금액', '기초금액(원)'],
-        [['시평', '심평', 'sipyung', '기초금액', '추정가격', '시평총액']]
-      );
-      if (canonicalSipyung !== null && canonicalSipyung !== undefined) candidate._sipyung = canonicalSipyung;
-      const canonicalPerformance = candidate._performance5y ?? candidate._performance3y ?? extractAmountValue(
-        candidate,
-        ['_performance5y', 'performance5y', '_performance3y', 'performance3y', '5년 실적', '5년실적', '5년 실적 합계', '최근5년실적', '최근5년실적합계', '5년실적금액', '최근5년시공실적', '3년 실적', '3년실적', '3년 실적 합계', '최근3년실적', '최근3년실적합계', '3년실적금액', '최근3년시공실적'],
-        [['5년실적', '최근5년', 'fiveyear', 'performance5', '시공실적'], ['3년실적', '최근3년', 'threeyear', 'performance3', '시공실적']]
-      );
-      if (canonicalPerformance !== null && canonicalPerformance !== undefined) candidate._performance5y = canonicalPerformance;
-      const canonicalScore = candidate._score ?? extractAmountValue(
-        candidate,
-        ['_score', 'score', 'totalScore', '총점', '평균점수', '적격점수', '종합점수', '평가점수'],
-        [['총점', '평균점수', 'score', '점수', '적격점수', '종합점수', '평가점수']]
-      );
-      if (canonicalScore !== null && canonicalScore !== undefined) candidate._score = canonicalScore;
-      const canonicalShare = candidate._share ?? extractAmountValue(
-        candidate,
-        ['_share', '_pct', 'candidateShare', 'share', '지분', '기본지분'],
-        [['지분', 'share', '비율']]
-      );
-      if (canonicalShare !== null && canonicalShare !== undefined) candidate._share = canonicalShare;
-
-      const candidateIsRegion = isDutyRegionCompany(candidate);
-
-      const entryMeta = {
-        candidate,
-        pinned: true,
-        synthetic: true,
-        index: syntheticIndex,
-      };
-
-      if (candidateIsRegion) {
-        regionExtras.push(entryMeta);
-      } else {
-        const entry = {
-          uid: buildEntryUid('rep-rule', candidate, syntheticIndex, seen),
-          candidate,
-          type: 'representative',
-          pinned: true,
-          synthetic: true,
-        };
-        repEntries.push(entry);
-      }
-
-      syntheticIndex += 1;
-    });
-
-    return { representativeEntries: repEntries, extraRegionCandidates: regionExtras };
-  }, [representativeCandidates, pinnedSet, alwaysIncludeItems, alwaysIncludeMap, isDutyRegionCompany, regionCandidateKeys]);
-
-  const selectedRegionCandidates = React.useMemo(() => {
-    const pinnedMatches = regionCandidates.filter((candidate) => pinnedSet.has(candidate?.id));
-    const explicit = regionCandidates.filter((candidate) => isRegionExplicitlySelected(candidate));
-    const selected = pinnedMatches.length > 0 ? pinnedMatches : (explicit.length > 0 ? explicit : regionCandidates);
-    const selectedSet = new Set(selected);
-    return regionCandidates.filter((candidate) => selectedSet.has(candidate) || candidate[REGION_IMPORTED_FLAG]);
-  }, [regionCandidates, pinnedSet]);
-
-  const regionEntries = React.useMemo(() => {
-    const seen = new Map();
-    const base = selectedRegionCandidates.map((candidate, index) => ({
-      uid: buildEntryUid('region', candidate, index, seen),
-      candidate,
-      type: 'region',
-      pinned: pinnedSet.has(candidate?.id),
-    }));
-
-    let syntheticIndex = selectedRegionCandidates.length;
-    const extras = extraRegionCandidates.map((meta) => {
-      const entry = meta || {};
-      const candidate = entry.candidate;
-      const uid = buildEntryUid('region-rule', candidate, syntheticIndex, seen);
-      syntheticIndex += 1;
-      return {
-        uid,
-        candidate,
-        type: 'region',
-        pinned: true,
-        synthetic: true,
-      };
-    });
-
-    return [...base, ...extras];
-  }, [selectedRegionCandidates, extraRegionCandidates, pinnedSet]);
-
-  const participantMap = React.useMemo(() => {
-    const map = new Map();
-    representativeEntries.forEach((entry) => {
-      let mergedCandidate = entry.candidate;
-      if (entry.ruleSnapshot) {
-        mergedCandidate = { ...entry.ruleSnapshot, ...mergedCandidate };
-      }
-      if (mergedCandidate?.snapshot && typeof mergedCandidate.snapshot === 'object') {
-        mergedCandidate = { ...mergedCandidate.snapshot, ...mergedCandidate };
-      }
-      map.set(entry.uid, { ...entry, candidate: mergedCandidate });
-    });
-    regionEntries.forEach((entry) => {
-      let mergedCandidate = entry.candidate;
-      if (mergedCandidate?.snapshot && typeof mergedCandidate.snapshot === 'object') {
-        mergedCandidate = { ...mergedCandidate.snapshot, ...mergedCandidate };
-      }
-      map.set(entry.uid, { ...entry, candidate: mergedCandidate });
-    });
+  React.useEffect(() => {
     if (process.env.NODE_ENV !== 'production') {
-      try {
-        window.__agreementBoard = {
-          participantMap: map,
-        };
-      } catch (err) {
-        /* ignore */
-      }
+      window.__agreementBoard = { participantMap };
     }
-    return map;
-  }, [representativeEntries, regionEntries]);
+  }, [participantMap]);
 
   const handleOpenRegionSearch = useBoardRegionSearch({
     buildRegionSearchPayload,
@@ -3974,63 +3623,10 @@ export default function AgreementBoardWindow({
   ]);
 
   const handleGenerateText = React.useCallback(async () => {
-    const soloExclusionSet = new Set([
-      '아람이엔테크㈜',
-      '㈜우진일렉트',
-      '에코엠이엔씨㈜',
-      '㈜지음쏠라테크',
-    ]);
-    const items = groupAssignments
-      .map((memberIds, groupIndex) => {
-        if (selectedGroups.size > 0 && !selectedGroups.has(groupIndex)) return null;
-
-        const slottedMembers = memberIds
-          .map((uid, slotIndex) => ({
-            slotIndex,
-            entry: uid ? participantMap.get(uid) : null,
-          }))
-          .filter((item) => Boolean(item.entry));
-        if (slottedMembers.length === 0) return null;
-
-        const leaderEntry = slottedMembers[0]?.entry;
-        const splitSlot = slottedMembers.find((item) => isSplitAssignedSlot(item.slotIndex));
-        const memberEntries = slottedMembers
-          .filter((item, index) => index > 0 && !isSplitAssignedSlot(item.slotIndex))
-          .map((item) => ({ slotIndex: item.slotIndex, entry: item.entry }));
-        const leaderName = String(getCompanyName(leaderEntry.candidate) || '').trim();
-        if (slottedMembers.length === 1 && soloExclusionSet.has(leaderName)) {
-          return null;
-        }
-        const approvalValue = String(groupApprovals[groupIndex] || '').trim();
-        if (approvalValue === '알림' || approvalValue === '취소') {
-          return null;
-        }
-
-        return {
-          owner: ownerId,
-          noticeNo,
-          title: noticeTitle,
-          approval: approvalValue,
-          leader: {
-            name: getCompanyName(leaderEntry.candidate),
-            bizNo: normalizeBizNo(getBizNo(leaderEntry.candidate)),
-            share: groupShares[groupIndex]?.[0] || '0',
-          },
-          members: memberEntries.map((item) => ({
-            name: getCompanyName(item.entry.candidate),
-            bizNo: normalizeBizNo(getBizNo(item.entry.candidate)),
-            share: groupShares[groupIndex]?.[item.slotIndex] || '0',
-          })),
-          splitMember: splitSlot
-            ? {
-              label: `${String(splitIndustryLabel || '').trim() || '분담'}분담`,
-              name: getCompanyName(splitSlot.entry.candidate),
-              share: groupShares[groupIndex]?.[splitSlot.slotIndex] || '0',
-            }
-            : null,
-        };
-      })
-      .filter(Boolean);
+    const { items } = buildBoardSmsItems({
+      groupAssignments, groupShares, groupApprovals, participantMap, selectedGroups,
+      owner: ownerId, noticeNo, title: noticeTitle, splitIndustryLabel, isSplitAssignedSlot,
+    });
 
     if (items.length === 0) {
       showHeaderAlert('문자를 생성할 협정 정보가 없습니다. 업체를 배치하고 지분율을 입력해주세요.');
@@ -4059,7 +3655,7 @@ export default function AgreementBoardWindow({
       console.error('Failed to copy text: ', err);
       showHeaderAlert('클립보드 복사에 실패했습니다.');
     }
-  }, [groupAssignments, selectedGroups, participantMap, groupShares, groupApprovals, ownerId, noticeNo, noticeTitle, isSplitAssignedSlot, splitIndustryLabel, getCompanyName, getBizNo, normalizeBizNo, confirm, portalContainer, showHeaderAlert]);
+  }, [groupAssignments, selectedGroups, participantMap, groupShares, groupApprovals, ownerId, noticeNo, noticeTitle, isSplitAssignedSlot, splitIndustryLabel, confirm, portalContainer, showHeaderAlert]);
 
   React.useEffect(() => {
     if (skipAssignmentSyncRef.current) {
@@ -7257,6 +6853,7 @@ export default function AgreementBoardWindow({
       agreementGroups={agreementGroupsForBoard}
       industryOptions={INDUSTRY_OPTIONS}
       items={filteredLoadItems}
+      availableItems={allLoadItems}
       busy={loadBusy}
       error={loadError}
       onLoad={async (path) => {

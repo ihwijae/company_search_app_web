@@ -65,6 +65,7 @@ const agreementBoardClient = {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({ action: 'load', path }),
+      signal: options.signal,
     });
     if (result?.success) {
       setCachedAgreementBoardPayload(path, result.data || {}, savedAt);

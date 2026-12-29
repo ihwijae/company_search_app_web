@@ -1,5 +1,7 @@
 import React from 'react';
 import AmountInput from '../../../../components/AmountInput.jsx';
+import useAgreementBatchSms from '../hooks/useAgreementBatchSms.js';
+import AgreementBatchSmsPreview from './AgreementBatchSmsPreview.jsx';
 import './AgreementLoadModal.css';
 
 const AGREEMENTS_PER_PAGE = 15;
@@ -14,6 +16,7 @@ export default function AgreementLoadModal({
   agreementGroups,
   industryOptions,
   items,
+  availableItems = items,
   busy,
   error,
   onLoad,
@@ -31,6 +34,8 @@ export default function AgreementLoadModal({
   const [position, setPosition] = React.useState({ x: 24, y: 24 });
   const [smsUpdatingPaths, setSmsUpdatingPaths] = React.useState([]);
   const smsUpdatingPathsRef = React.useRef(new Set());
+  const loadPendingRef = React.useRef(false);
+  const batch = useAgreementBatchSms(open, availableItems, !busy && !error);
   const totalPages = Math.max(1, Math.ceil(items.length / AGREEMENTS_PER_PAGE));
   const pagedItems = React.useMemo(() => {
     const start = (currentPage - 1) * AGREEMENTS_PER_PAGE;
@@ -173,6 +178,16 @@ export default function AgreementLoadModal({
     }
   };
 
+  const handleLoad = async (path) => {
+    if (busy || batch.generating || loadPendingRef.current) return;
+    loadPendingRef.current = true;
+    try {
+      await onLoad(path);
+    } finally {
+      loadPendingRef.current = false;
+    }
+  };
+
   return (
     <div className={detachedWindow ? 'agreement-load-window-shell' : 'agreement-load-overlay'}>
       <div
@@ -183,9 +198,11 @@ export default function AgreementLoadModal({
       >
         <div className="agreement-load-header" onPointerDown={handleDragStart}>
           <h3>협정 불러오기</h3>
+          {!batch.preview && <span className="agreement-load-hint">공고번호 또는 공고명을 클릭해 불러오기</span>}
           <button type="button" className="agreement-load-close" aria-label="닫기" onClick={onClose}>×</button>
         </div>
-        <div className="agreement-load-filters">
+        {batch.preview && <AgreementBatchSmsPreview preview={batch.preview} onBack={batch.closePreview} />}
+        <div className="agreement-load-filters" hidden={Boolean(batch.preview)}>
           <label>
             <span>공고번호 검색</span>
             <input
@@ -291,7 +308,7 @@ export default function AgreementLoadModal({
           </label>
           <button type="button" className="excel-btn" onClick={onResetFilters}>필터 초기화</button>
         </div>
-        <div className="agreement-load-list" ref={listRef}>
+        <div className="agreement-load-list" ref={listRef} hidden={Boolean(batch.preview)}>
           {busy && <div className="agreement-load-empty">불러오는 중...</div>}
           {!busy && error && <div className="agreement-load-error">{error}</div>}
           {!busy && !error && items.length === 0 && (
@@ -301,15 +318,34 @@ export default function AgreementLoadModal({
             const meta = item.meta || {};
             const isSmsSent = String(meta.smsStatus || '').trim().toLowerCase() === 'sent';
             const isSmsUpdating = smsUpdatingPaths.includes(item.path);
+            const isSelected = batch.selectedPaths.has(item.path);
             const noticeTitle = [meta.noticeNo, meta.noticeTitle].filter(Boolean).join(' · ') || '협정';
             const dutyRegions = Array.isArray(meta.dutyRegions) ? meta.dutyRegions.filter(Boolean) : [];
             const amountLabel = meta.estimatedAmount != null
               ? formatAmount(meta.estimatedAmount)
               : (meta.estimatedAmountLabel || '-');
             return (
-              <div key={item.path} className={`agreement-load-item${isSmsSent ? ' is-sent' : ''}`}>
+              <div key={item.path} className={`agreement-load-item${isSmsSent ? ' is-sent' : ''}`} data-selected={isSelected}>
+                <input
+                  type="checkbox"
+                  className="agreement-load-select"
+                  aria-label={`다중 문자생성에 선택 · ${noticeTitle}`}
+                  checked={isSelected}
+                  disabled={batch.generating}
+                  onChange={(event) => batch.setSelected(item.path, event.target.checked)}
+                />
                 <div className="agreement-load-main">
-                  <span className="agreement-load-title" title={noticeTitle}>{noticeTitle}</span>
+                  <button
+                    type="button"
+                    className="agreement-load-title"
+                    title={`${noticeTitle} (클릭하여 불러오기)`}
+                    aria-label={`${noticeTitle} 불러오기`}
+                    disabled={batch.generating}
+                    onClick={() => handleLoad(item.path)}
+                  >
+                    {meta.noticeNo && <span className="agreement-load-notice-number">{meta.noticeNo}</span>}
+                    {(meta.noticeTitle || !meta.noticeNo) && <span className="agreement-load-notice-name">{meta.noticeTitle || '협정'}</span>}
+                  </button>
                   <div className="agreement-load-meta">
                     {(meta.ownerLabel || meta.ownerId) && (
                       <span className={resolveOwnerBadgeClass(meta.ownerLabel || meta.ownerId)}>
@@ -345,20 +381,20 @@ export default function AgreementLoadModal({
                     title={isSmsSent ? '문자전송 완료 표시 해제' : '문자전송 완료로 표시'}
                     aria-label={isSmsSent ? '문자전송 완료 표시 해제' : '문자전송 완료로 표시'}
                     aria-pressed={isSmsSent}
-                    disabled={isSmsUpdating}
+                    disabled={isSmsUpdating || batch.generating}
                     onClick={() => handleSetSmsStatus(item.path, isSmsSent ? 'pending' : 'sent')}
                   >
                     {isSmsUpdating ? '…' : (isSmsSent ? '✓' : '○')}
                   </button>
-                  <button type="button" className="excel-btn primary" onClick={() => onLoad(item.path)}>불러오기</button>
-                  <button type="button" className="excel-btn" onClick={() => onDelete(item.path)}>삭제</button>
+                  <button type="button" className="excel-btn primary" disabled={batch.generating} onClick={() => handleLoad(item.path)}>불러오기</button>
+                  <button type="button" className="excel-btn" disabled={batch.generating} onClick={() => onDelete(item.path)}>삭제</button>
                 </div>
               </div>
             );
           })}
         </div>
         {!busy && !error && items.length > 0 && (
-          <div className="agreement-load-pagination">
+          <div className="agreement-load-pagination" hidden={Boolean(batch.preview)}>
             <div className="agreement-load-pagination__info">
               총 {items.length}건 · {currentPage} / {totalPages} 페이지
             </div>
@@ -394,6 +430,30 @@ export default function AgreementLoadModal({
                 disabled={currentPage >= totalPages}
               >
                 끝
+              </button>
+            </div>
+          </div>
+        )}
+        {!batch.preview && (
+          <div className="agreement-load-batch">
+            <div role="status" className="agreement-load-batch-info">
+              <strong>{batch.selectedCount}건 선택</strong>
+              {batch.generationError && <span className="agreement-load-batch-error">{batch.generationError}</span>}
+            </div>
+            <div className="agreement-load-batch-actions">
+              {batch.selectedCount > 0 && (
+                <button type="button" className="excel-btn" disabled={batch.generating} onClick={batch.clearSelection}>
+                  선택 해제
+                </button>
+              )}
+              <button
+                type="button"
+                className="excel-btn primary"
+                title={batch.selectedCount < 2 ? '공고를 2건 이상 선택하세요.' : undefined}
+                disabled={batch.selectedCount < 2 || batch.generating || busy || Boolean(error)}
+                onClick={batch.generate}
+              >
+                {batch.generating ? '문자 생성 중…' : '다중 협정 문자생성'}
               </button>
             </div>
           </div>

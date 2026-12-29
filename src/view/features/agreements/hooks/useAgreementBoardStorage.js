@@ -580,6 +580,7 @@ export default function useAgreementBoardStorage({
     loadModalOpen,
     loadFilters,
     loadItems: filteredLoadItems,
+    allLoadItems: loadItems,
     loadBusy,
     loadError,
     dutyRegionOptions,

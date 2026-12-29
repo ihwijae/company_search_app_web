@@ -101,49 +101,38 @@ function memberNeedsBizNo(owner) {
   return true; // others: member biz no
 }
 
-export function generateOne(item) {
+export function formatSmsShare(share) {
+  const value = Number(share);
+  return Number.isFinite(value) && value > 0 && value <= 1
+    ? parseFloat((value * 100).toPrecision(12))
+    : share;
+}
+
+export function generateOne(item, notices = [item]) {
   const lines = [];
   const owner = String(item.owner || '').trim();
   const ownerDisplayName = owner === 'LH'
     ? '한국토지주택공사'
     : (isKGAS(owner) ? '한국가스공사' : (isKRail(owner) ? '국가철도공단' : (isExpressway(owner) ? '한국도로공사' : owner)));
-  const mainLine = [String(item.noticeNo || '').trim(), String(item.title || '').trim()]
-    .filter(Boolean)
-    .join(' ')
-    .trim();
+  const noticeLines = notices.map(({ noticeNo, title }) => [
+    String(noticeNo || '').trim(), String(title || '').trim(),
+  ].filter(Boolean).join(' ')).filter(Boolean);
 
-  if (owner === 'LH') {
-    const lhHeader = [ownerDisplayName, String(item.noticeNo || '').trim()].filter(Boolean).join(' ').trim();
-    if (lhHeader) {
-      lines.push(lhHeader);
-    } else if (ownerDisplayName) {
-      lines.push(ownerDisplayName);
-    }
-    if (String(item.title || '').trim()) {
-      lines.push(String(item.title).trim());
-    }
-    lines.push('');
-  } else if (isKRail(owner)) {
-    lines.push(`[${ownerDisplayName}]`);
-    if (mainLine) {
-      lines.push(mainLine);
-    }
-    lines.push('');
+  if (owner === 'LH' && notices.length === 1) {
+    const [notice] = notices;
+    lines.push([ownerDisplayName, String(notice.noticeNo || '').trim()].filter(Boolean).join(' '));
+    const title = String(notice.title || '').trim();
+    if (title) lines.push(title);
   } else {
-    if (needsHeader(owner)) lines.push(`[${ownerDisplayName}]`);
-    if (mainLine) {
-      lines.push(mainLine);
-    }
-    lines.push('');
+    if (isKRail(owner) || needsHeader(owner)) lines.push(`[${ownerDisplayName}]`);
+    lines.push(...noticeLines);
   }
+  lines.push('');
 
   const leaderName = String(item.leader?.name || '').trim();
   const leaderShareRaw = item.leader?.share;
   if (leaderName && (leaderShareRaw !== null && leaderShareRaw !== undefined && leaderShareRaw !== '')) {
-    const leaderShareValue = Number(leaderShareRaw);
-    const leaderShare = Number.isFinite(leaderShareValue) && leaderShareValue > 0 && leaderShareValue <= 1
-      ? parseFloat((leaderShareValue * 100).toPrecision(12))
-      : leaderShareRaw;
+    const leaderShare = formatSmsShare(leaderShareRaw);
     const leaderBiz = leaderNeedsBizNo(owner) && item.leader?.bizNo ? ` [${formatBizNo(item.leader.bizNo)}]` : '';
     lines.push(`${leaderName} ${leaderShare}%${leaderBiz}`);
   }
@@ -152,11 +141,7 @@ export function generateOne(item) {
     .filter(m => String(m?.name || '').trim() && (m?.share !== null && m?.share !== undefined && m?.share !== ''));
   effectiveMembers.forEach(m => {
     const n = String(m?.name || '').trim();
-    const sRaw = m?.share;
-    const sValue = Number(sRaw);
-    const s = Number.isFinite(sValue) && sValue > 0 && sValue <= 1
-      ? parseFloat((sValue * 100).toPrecision(12))
-      : sRaw;
+    const s = formatSmsShare(m.share);
     const biz = memberNeedsBizNo(owner) && m?.bizNo ? ` [${formatBizNo(m.bizNo)}]` : '';
     lines.push(`${n} ${s}%${biz}`);
   });
@@ -168,10 +153,7 @@ export function generateOne(item) {
     const splitName = String(splitMember?.name || '').trim();
     const splitShareRaw = splitMember?.share;
     if (splitName && splitShareRaw !== null && splitShareRaw !== undefined && splitShareRaw !== '') {
-      const splitShareValue = Number(splitShareRaw);
-      const splitShare = Number.isFinite(splitShareValue) && splitShareValue > 0 && splitShareValue <= 1
-        ? parseFloat((splitShareValue * 100).toPrecision(12))
-        : splitShareRaw;
+      const splitShare = formatSmsShare(splitShareRaw);
       const splitLabelRaw = String(splitMember?.label || '').trim();
       const splitLabel = splitLabelRaw || '분담';
       lines.push('');
@@ -181,18 +163,19 @@ export function generateOne(item) {
 
   lines.push('');
   const leaderShareNum = Number(leaderShareRaw);
-  if (!splitMember && Number.isFinite(leaderShareNum) && (leaderShareNum === 100 || leaderShareNum === 1) && effectiveMembers.length === 0) {
-    lines.push('입찰 참여 부탁드립니다.');
-  } else {
-    lines.push('협정 부탁드립니다.');
-  }
+  const isSolo = !splitMember && Number.isFinite(leaderShareNum)
+    && (leaderShareNum === 100 || leaderShareNum === 1) && effectiveMembers.length === 0;
+  const closing = isSolo ? '입찰 참여 부탁드립니다.' : '협정 부탁드립니다.';
+  lines.push(notices.length > 1 ? `총 ${notices.length}건, ${closing}` : closing);
   return lines.join('\n');
 }
 
+export function joinSmsTexts(texts) {
+  return texts.join('\n\n---------------------\n\n');
+}
+
 export function generateMany(items) {
-  const sep = '---------------------';
-  const blocks = (items || []).map(it => generateOne(it));
-  return blocks.join(`\n\n${sep}\n\n`);
+  return joinSmsTexts((items || []).map((item) => generateOne(item)));
 }
 
 export function helpers() {
