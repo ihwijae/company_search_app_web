@@ -101,7 +101,8 @@ function memberNeedsBizNo(owner) {
   return true; // others: member biz no
 }
 
-export function formatSmsShare(share) {
+export function formatSmsShare(share, shareIsPercent = false) {
+  if (shareIsPercent) return share;
   const value = Number(share);
   return Number.isFinite(value) && value > 0 && value <= 1
     ? parseFloat((value * 100).toPrecision(12))
@@ -132,7 +133,7 @@ export function generateOne(item, notices = [item]) {
   const leaderName = String(item.leader?.name || '').trim();
   const leaderShareRaw = item.leader?.share;
   if (leaderName && (leaderShareRaw !== null && leaderShareRaw !== undefined && leaderShareRaw !== '')) {
-    const leaderShare = formatSmsShare(leaderShareRaw);
+    const leaderShare = formatSmsShare(leaderShareRaw, item.leader.shareIsPercent);
     const leaderBiz = leaderNeedsBizNo(owner) && item.leader?.bizNo ? ` [${formatBizNo(item.leader.bizNo)}]` : '';
     lines.push(`${leaderName} ${leaderShare}%${leaderBiz}`);
   }
@@ -141,7 +142,7 @@ export function generateOne(item, notices = [item]) {
     .filter(m => String(m?.name || '').trim() && (m?.share !== null && m?.share !== undefined && m?.share !== ''));
   effectiveMembers.forEach(m => {
     const n = String(m?.name || '').trim();
-    const s = formatSmsShare(m.share);
+    const s = formatSmsShare(m.share, m.shareIsPercent);
     const biz = memberNeedsBizNo(owner) && m?.bizNo ? ` [${formatBizNo(m.bizNo)}]` : '';
     lines.push(`${n} ${s}%${biz}`);
   });
@@ -153,7 +154,7 @@ export function generateOne(item, notices = [item]) {
     const splitName = String(splitMember?.name || '').trim();
     const splitShareRaw = splitMember?.share;
     if (splitName && splitShareRaw !== null && splitShareRaw !== undefined && splitShareRaw !== '') {
-      const splitShare = formatSmsShare(splitShareRaw);
+      const splitShare = formatSmsShare(splitShareRaw, splitMember.shareIsPercent);
       const splitLabelRaw = String(splitMember?.label || '').trim();
       const splitLabel = splitLabelRaw || '분담';
       lines.push('');
@@ -164,7 +165,8 @@ export function generateOne(item, notices = [item]) {
   lines.push('');
   const leaderShareNum = Number(leaderShareRaw);
   const isSolo = !splitMember && Number.isFinite(leaderShareNum)
-    && (leaderShareNum === 100 || leaderShareNum === 1) && effectiveMembers.length === 0;
+    && (leaderShareNum === 100 || (!item.leader?.shareIsPercent && leaderShareNum === 1))
+    && effectiveMembers.length === 0;
   const closing = isSolo ? '입찰 참여 부탁드립니다.' : '협정 부탁드립니다.';
   lines.push(notices.length > 1 ? `총 ${notices.length}건, ${closing}` : closing);
   return lines.join('\n');

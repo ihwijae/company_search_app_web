@@ -1,7 +1,7 @@
 import { REGION_IMPORTED_FLAG } from './regionImport.js';
 
 export const IMPORT_UNDO_SLOT_FIELDS = [
-  'groupShares', 'groupShareRawInputs', 'groupCredibility',
+  'groupShares', 'groupShareRawInputs', 'groupContractShares', 'groupCredibility',
   'groupTechnicianScores', 'groupQualityScores',
 ];
 

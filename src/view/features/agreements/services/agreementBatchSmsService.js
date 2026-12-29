@@ -40,6 +40,7 @@ export async function generateAgreementBatchSms(selectedItems, signal) {
       const { items, skippedAssignments } = buildBoardSmsItems({
         groupAssignments: Array.isArray(snapshot.groupAssignments) ? snapshot.groupAssignments : [],
         groupShares: snapshot.groupShares || [],
+        groupContractShares: snapshot.groupContractShares,
         groupApprovals: snapshot.groupApprovals || [],
         participantMap,
         owner,

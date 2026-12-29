@@ -72,7 +72,7 @@ function createBoard(companies, rows, enableUndo = false) {
     board.markSkipAssignmentSync = () => {};
     board.onUndoApplied = () => {};
     board.setters = {};
-    for (const field of ['groupShares', 'groupShareRawInputs', 'groupCredibility', 'groupTechnicianScores', 'groupQualityScores', 'groupApprovals', 'groupManagementBonus']) {
+    for (const field of ['groupShares', 'groupShareRawInputs', 'groupContractShares', 'groupCredibility', 'groupTechnicianScores', 'groupQualityScores', 'groupApprovals', 'groupManagementBonus']) {
       board[field] = field === 'groupApprovals' ? rows.map(() => '')
         : field === 'groupManagementBonus' ? rows.map(() => false) : rows.map(() => Array(5).fill(''));
       board.setters[field] = (value) => { board[field] = value; dirty = true; };
@@ -185,6 +185,7 @@ function createBoard(companies, rows, enableUndo = false) {
   history.flush(); await history.result.importCompanies(); history.flush();
   assert.equal(history.undo.count, 1);
   assert.equal(history.board.groupAssignments.length, 2);
+  history.board.groupContractShares[0][1] = '30';
   await history.result.importCompanies(); history.flush();
   assert.equal(history.undo.count, 1, 'no history entry for duplicate-only imports');
   history.board.loadCompanies = async () => seven.slice(2, 3);
@@ -194,10 +195,12 @@ function createBoard(companies, rows, enableUndo = false) {
   assert.equal(history.undo.count, 1);
   assert.equal(history.board.candidates.length, 2);
   assert.equal(history.board.groupAssignments.length, 2);
+  assert.equal(history.board.groupContractShares[0][1], '30', 'retain actual share for a company outside the undone import');
   history.undo.undo(); history.flush();
   assert.equal(history.undo.count, 0);
   assert.equal(history.board.candidates.length, 0);
   assert.deepEqual(history.board.groupAssignments, [emptyRow()]);
+  assert.equal(history.board.groupContractShares[0][1], '', 'clear actual share when its company is removed');
   await history.result.importCompanies(); history.flush();
   assert.equal(history.undo.count, 1);
   history.board.resetKey = 'loaded-another-board'; history.flush();

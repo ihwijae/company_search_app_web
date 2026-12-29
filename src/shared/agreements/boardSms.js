@@ -1,4 +1,5 @@
 import { getBizNo, getCompanyName, normalizeBizNo } from './boardCandidateFields.js';
+import { readContractShareOverride } from './boardContractShares.js';
 import { formatSmsShare, generateOne } from './generator.js';
 
 const SOLO_EXCLUSIONS = new Set([
@@ -11,6 +12,7 @@ const SOLO_EXCLUSIONS = new Set([
 export function buildBoardSmsItems({
   groupAssignments = [],
   groupShares = [],
+  groupContractShares,
   groupApprovals = [],
   participantMap,
   selectedGroups,
@@ -44,10 +46,12 @@ export function buildBoardSmsItems({
     if (slottedMembers.length === 1 && SOLO_EXCLUSIONS.has(leaderName)) return;
 
     const shares = groupShares[groupIndex];
+    const contractShares = groupContractShares?.[groupIndex];
     const toSmsMember = (entry, slotIndex) => ({
       name: getCompanyName(entry.candidate),
       bizNo: normalizeBizNo(getBizNo(entry.candidate)),
-      share: shares?.[slotIndex] || '0',
+      share: readContractShareOverride(contractShares?.[slotIndex]) ?? (shares?.[slotIndex] || '0'),
+      shareIsPercent: true,
     });
     const splitSlot = slottedMembers.find(({ slotIndex }) => isSplitAssignedSlot(slotIndex));
     const members = slottedMembers
@@ -71,7 +75,7 @@ export function buildBoardSmsItems({
 function coalitionKey(item) {
   const participantKey = (member) => {
     const bizNo = normalizeBizNo(member.bizNo);
-    const share = Number(formatSmsShare(member.share));
+    const share = Number(formatSmsShare(member.share, member.shareIsPercent));
     return bizNo.length === 10 && Number.isFinite(share) ? `${bizNo}:${share}` : null;
   };
   const leader = participantKey(item.leader);

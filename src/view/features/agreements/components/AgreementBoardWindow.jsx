@@ -48,6 +48,8 @@ import {
   resolveBoardParticipantLimit,
 } from '../../../../shared/agreements/boardParticipants.js';
 import { buildBoardSmsItems } from '../../../../shared/agreements/boardSms.js';
+import { remapContractShares } from '../../../../shared/agreements/boardContractShares.js';
+import BoardShareFields from './BoardShareFields.jsx';
 import industryAverages from '../../../../shared/industryAverages.json';
 import searchClient from '../../../../shared/searchClient.js';
 import formulasClient from '../../../../shared/formulasClient.js';
@@ -198,7 +200,7 @@ const COLUMN_WIDTHS = {
   order: 40,
   approval: 90,
   name: 100,
-  share: 56,
+  share: 88,
   status: 42,
   management: 46,
   managementBonus: 50,
@@ -886,6 +888,7 @@ export default function AgreementBoardWindow({
   groupAssignments: initialGroupAssignments = [],
   groupShares: initialGroupShares = [],
   groupShareRawInputs: initialGroupShareRawInputs = [],
+  groupContractShares: initialGroupContractShares = [],
   groupCredibility: initialGroupCredibility = [],
   groupTechnicianScores: initialGroupTechnicianScores = [],
   groupApprovals: initialGroupApprovals = [],
@@ -952,6 +955,9 @@ export default function AgreementBoardWindow({
   ));
   const [groupShareRawInputs, setGroupShareRawInputs] = React.useState(() => (
     Array.isArray(initialGroupShareRawInputs) ? initialGroupShareRawInputs.map((row) => (Array.isArray(row) ? row.slice() : [])) : []
+  ));
+  const [groupContractShares, setGroupContractShares] = React.useState(() => (
+    Array.isArray(initialGroupContractShares) ? initialGroupContractShares : []
   ));
   const [groupApprovals, setGroupApprovals] = React.useState(() => (
     Array.isArray(initialGroupApprovals) ? initialGroupApprovals.slice() : []
@@ -1626,6 +1632,7 @@ export default function AgreementBoardWindow({
       groupAssignments,
       groupShares,
       groupShareRawInputs,
+      groupContractShares,
       groupCredibility,
       groupTechnicianScores,
       groupApprovals,
@@ -1636,6 +1643,7 @@ export default function AgreementBoardWindow({
     groupAssignments,
     groupShares,
     groupShareRawInputs,
+    groupContractShares,
     groupCredibility,
     groupTechnicianScores,
     groupApprovals,
@@ -1714,6 +1722,7 @@ export default function AgreementBoardWindow({
     groupAssignments,
     groupShares,
     groupShareRawInputs,
+    groupContractShares,
     groupCredibility,
     groupTechnicianScores,
     groupApprovals,
@@ -1723,6 +1732,7 @@ export default function AgreementBoardWindow({
     setGroupAssignments,
     setGroupShares,
     setGroupShareRawInputs,
+    setGroupContractShares,
     setGroupCredibility,
     setGroupTechnicianScores,
     setGroupApprovals,
@@ -3181,12 +3191,13 @@ export default function AgreementBoardWindow({
     open,
     resetKey: JSON.stringify([ownerId, selectedRangeKey, fileType, noticeNo, noticeTitle, dutyRegions, safeGroupSize]),
     candidates, excluded, participantMap, groupAssignments,
-    groupShares, groupShareRawInputs, groupCredibility, groupTechnicianScores,
+    groupShares, groupShareRawInputs, groupContractShares, groupCredibility, groupTechnicianScores,
     groupQualityScores, groupApprovals, groupManagementBonus,
     setGroupAssignments, markSkipAssignmentSync, onUpdateBoard, notify, portalContainer,
     setters: {
       groupShares: setGroupShares,
       groupShareRawInputs: setGroupShareRawInputs,
+      groupContractShares: setGroupContractShares,
       groupCredibility: setGroupCredibility,
       groupTechnicianScores: setGroupTechnicianScores,
       groupQualityScores: setGroupQualityScores,
@@ -3624,7 +3635,7 @@ export default function AgreementBoardWindow({
 
   const handleGenerateText = React.useCallback(async () => {
     const { items } = buildBoardSmsItems({
-      groupAssignments, groupShares, groupApprovals, participantMap, selectedGroups,
+      groupAssignments, groupShares, groupContractShares, groupApprovals, participantMap, selectedGroups,
       owner: ownerId, noticeNo, title: noticeTitle, splitIndustryLabel, isSplitAssignedSlot,
     });
 
@@ -3655,7 +3666,7 @@ export default function AgreementBoardWindow({
       console.error('Failed to copy text: ', err);
       showHeaderAlert('클립보드 복사에 실패했습니다.');
     }
-  }, [groupAssignments, selectedGroups, participantMap, groupShares, groupApprovals, ownerId, noticeNo, noticeTitle, isSplitAssignedSlot, splitIndustryLabel, confirm, portalContainer, showHeaderAlert]);
+  }, [groupAssignments, selectedGroups, participantMap, groupShares, groupContractShares, groupApprovals, ownerId, noticeNo, noticeTitle, isSplitAssignedSlot, splitIndustryLabel, confirm, portalContainer, showHeaderAlert]);
 
   React.useEffect(() => {
     if (skipAssignmentSyncRef.current) {
@@ -3664,6 +3675,9 @@ export default function AgreementBoardWindow({
       return;
     }
     const prevAssignments = prevAssignmentsRef.current || [];
+    if (prevAssignments !== groupAssignments) {
+      setGroupContractShares((previous) => remapContractShares(prevAssignments, groupAssignments, previous));
+    }
     const prevAssignedIds = new Set();
     prevAssignments.forEach((group) => {
       group.forEach((id) => {
@@ -4263,6 +4277,7 @@ export default function AgreementBoardWindow({
     setDropTarget(null);
     setGroupShares([]);
     setGroupShareRawInputs([]);
+    setGroupContractShares([]);
     setGroupCredibility([]);
     setGroupTechnicianScores([]);
     setGroupApprovals([]);
@@ -4894,27 +4909,38 @@ export default function AgreementBoardWindow({
         key={`share-${meta.groupIndex}-${meta.slotIndex}`}
         className={`excel-cell excel-share-cell${hasFractionalShare ? ' share-fractional' : ''}`}
       >
-        {meta.empty ? null : (
-          isAmountCellEditing(meta, 'share') ? (
-            <input
-              type="text"
-              className="excel-amount-input excel-share-input"
-              value={meta.shareValue}
-              onChange={(event) => handleShareInput(meta.groupIndex, meta.slotIndex, event.target.value)}
-              onBlur={() => finishAmountCellEdit(meta, 'share')}
-              onKeyDown={(event) => handleInlineEditKeyDown(event, meta, 'share')}
-              placeholder={meta.sharePlaceholder}
-              autoFocus
-            />
-          ) : (
-            <button
-              type="button"
-              className="excel-inline-edit-display excel-inline-edit-display-share"
-              {...getInlineEditTriggerProps(meta, 'share')}
-            >
-              {displayedShare ? `${displayedShare}%` : '-'}
-            </button>
-          )
+        {!meta.empty && (
+          <BoardShareFields
+            key={meta.uid}
+            scoreShare={displayedShare}
+            contractShare={groupContractShares[meta.groupIndex]?.[meta.slotIndex]}
+            onContractShareChange={(value) => setGroupContractShares((previous) => (
+              resetSlotInMatrix(previous, meta.groupIndex, meta.slotIndex, value)
+            ))}
+            scoreField={isAmountCellEditing(meta, 'share') ? (
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="점수 계산용 지분 (%)"
+                className="excel-amount-input excel-share-input"
+                value={meta.shareValue}
+                onChange={(event) => handleShareInput(meta.groupIndex, meta.slotIndex, event.target.value)}
+                onBlur={() => finishAmountCellEdit(meta, 'share')}
+                onKeyDown={(event) => handleInlineEditKeyDown(event, meta, 'share')}
+                placeholder={meta.sharePlaceholder}
+                autoFocus
+              />
+            ) : (
+              <button
+                type="button"
+                aria-label={`점수 계산용 지분 ${displayedShare ? `${displayedShare}%` : '미입력'} 수정`}
+                className="excel-inline-edit-display excel-inline-edit-display-share"
+                {...getInlineEditTriggerProps(meta, 'share', { title: '점수 계산용 지분 · 가능지분 한도 적용' })}
+              >
+                {displayedShare ? `${displayedShare}%` : '-'}
+              </button>
+            )}
+          />
         )}
       </td>
     );

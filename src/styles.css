@@ -3212,12 +3212,8 @@ button.primary:hover { background: var(--accent-2); }
   text-align: center;
 }
 
-.excel-share-cell.share-fractional {
-  background: #ffedd5;
-}
-
-.excel-share-cell.share-fractional .excel-inline-edit-display,
-.excel-share-cell.share-fractional .excel-share-input {
+.excel-share-cell.share-fractional .board-share-score .excel-inline-edit-display,
+.excel-share-cell.share-fractional .board-share-score .excel-share-input {
   background: #ffedd5;
   color: #b91c1c;
   font-weight: 700;

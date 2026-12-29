@@ -105,6 +105,7 @@ export default function AgreementBoardPage() {
             groupAssignments={boardState.groupAssignments || []}
             groupShares={boardState.groupShares || []}
             groupShareRawInputs={boardState.groupShareRawInputs || []}
+            groupContractShares={boardState.groupContractShares || []}
             groupCredibility={boardState.groupCredibility || []}
             groupTechnicianScores={boardState.groupTechnicianScores || []}
             groupApprovals={boardState.groupApprovals || []}

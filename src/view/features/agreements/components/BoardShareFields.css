@@ -1,0 +1,76 @@
+.board-share-fields {
+  display: grid;
+  gap: 3px;
+  padding-block: 2px;
+}
+
+.board-share-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding-inline: 3px;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.board-share-score {
+  background: #f8fafc;
+}
+
+.board-share-score .excel-inline-edit-display,
+.excel-share-cell .board-share-score .excel-share-input {
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.excel-share-cell.share-fractional .board-share-score {
+  border-color: #fed7aa;
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.board-share-contract {
+  border-color: #c6e5de;
+  background: #f0faf8;
+  color: #246457;
+}
+
+.board-share-contract[data-manual="true"] {
+  border-color: #77baab;
+  background: #dcf4ee;
+}
+
+.board-share-contract:focus-within {
+  outline: 2px solid var(--board-focus, #3973d2);
+  outline-offset: 1px;
+}
+
+.board-share-contract-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.excel-share-cell .board-share-contract-control input {
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: #174b40;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

@@ -61,6 +61,7 @@ export default function useAgreementBoardStorage({
   groupAssignments,
   groupShares,
   groupShareRawInputs,
+  groupContractShares,
   groupCredibility,
   groupTechnicianScores,
   groupApprovals,
@@ -70,6 +71,7 @@ export default function useAgreementBoardStorage({
   setGroupAssignments,
   setGroupShares,
   setGroupShareRawInputs,
+  setGroupContractShares,
   setGroupCredibility,
   setGroupTechnicianScores,
   setGroupApprovals,
@@ -153,6 +155,7 @@ export default function useAgreementBoardStorage({
         groupAssignments: Array.isArray(groupAssignments) ? groupAssignments : [],
         groupShares: Array.isArray(groupShares) ? groupShares : [],
         groupShareRawInputs: Array.isArray(groupShareRawInputs) ? groupShareRawInputs : [],
+        groupContractShares: Array.isArray(groupContractShares) ? groupContractShares : [],
         groupCredibility: Array.isArray(groupCredibility) ? groupCredibility : [],
         groupTechnicianScores: Array.isArray(groupTechnicianScores) ? groupTechnicianScores : [],
         groupApprovals: Array.isArray(groupApprovals) ? groupApprovals : [],
@@ -205,6 +208,7 @@ export default function useAgreementBoardStorage({
     groupAssignments,
     groupShares,
     groupShareRawInputs,
+    groupContractShares,
     groupCredibility,
     groupTechnicianScores,
     groupApprovals,
@@ -410,6 +414,7 @@ export default function useAgreementBoardStorage({
     if (Array.isArray(snapshot.groupAssignments)) setGroupAssignments(snapshot.groupAssignments);
     if (Array.isArray(snapshot.groupShares)) setGroupShares(snapshot.groupShares);
     if (Array.isArray(snapshot.groupShareRawInputs)) setGroupShareRawInputs(snapshot.groupShareRawInputs);
+    setGroupContractShares(Array.isArray(snapshot.groupContractShares) ? snapshot.groupContractShares : []);
     if (Array.isArray(snapshot.groupCredibility)) setGroupCredibility(snapshot.groupCredibility);
     if (Array.isArray(snapshot.groupTechnicianScores)) setGroupTechnicianScores(snapshot.groupTechnicianScores);
     if (Array.isArray(snapshot.groupApprovals)) setGroupApprovals(snapshot.groupApprovals);
@@ -424,6 +429,7 @@ export default function useAgreementBoardStorage({
     setGroupAssignments,
     setGroupShares,
     setGroupShareRawInputs,
+    setGroupContractShares,
     setGroupCredibility,
   setGroupTechnicianScores,
   setGroupApprovals,
