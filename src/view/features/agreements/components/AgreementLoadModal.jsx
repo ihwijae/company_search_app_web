@@ -309,7 +309,7 @@ export default function AgreementLoadModal({
             return (
               <div key={item.path} className={`agreement-load-item${isSmsSent ? ' is-sent' : ''}`}>
                 <div className="agreement-load-main">
-                  <strong className="agreement-load-title" title={noticeTitle}>{noticeTitle}</strong>
+                  <span className="agreement-load-title" title={noticeTitle}>{noticeTitle}</span>
                   <div className="agreement-load-meta">
                     {(meta.ownerLabel || meta.ownerId) && (
                       <span className={resolveOwnerBadgeClass(meta.ownerLabel || meta.ownerId)}>
@@ -334,7 +334,7 @@ export default function AgreementLoadModal({
                         {meta.savedByName || meta.savedById}
                       </span>
                     )}
-                    <span className="agreement-load-detail">추정금액 {amountLabel || '-'}</span>
+                    <strong className="agreement-load-detail">추정금액 {amountLabel || '-'}</strong>
                     <span className="agreement-load-detail">개찰일 {meta.noticeDate || '-'}</span>
                   </div>
                 </div>
