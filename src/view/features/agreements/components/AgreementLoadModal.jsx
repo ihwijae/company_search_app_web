@@ -2,7 +2,7 @@ import React from 'react';
 import AmountInput from '../../../../components/AmountInput.jsx';
 import './AgreementLoadModal.css';
 
-const AGREEMENTS_PER_PAGE = 20;
+const AGREEMENTS_PER_PAGE = 15;
 
 export default function AgreementLoadModal({
   open,

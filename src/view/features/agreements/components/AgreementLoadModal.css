@@ -55,7 +55,7 @@ body.agreement-load-dragging {
 .agreement-load-header h3 {
   margin: 0;
   color: #0f172a;
-  font-size: 17px;
+  font-size: 20px;
 }
 
 .agreement-load-close {
@@ -86,9 +86,9 @@ body.agreement-load-dragging {
   gap: 3px;
   min-width: 0;
   color: #475569;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 15px;
+  line-height: 17px;
 }
 
 .agreement-load-filter-title {
@@ -104,7 +104,7 @@ body.agreement-load-dragging {
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   color: #0f172a;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
 }
 
@@ -112,8 +112,8 @@ body.agreement-load-dragging {
   min-height: 26px;
   padding: 3px 9px;
   border-radius: 6px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
@@ -162,8 +162,8 @@ body.agreement-load-dragging {
 .agreement-load-title {
   overflow: hidden;
   color: #0f172a;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 16px;
+  line-height: 21px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -174,8 +174,8 @@ body.agreement-load-dragging {
   align-items: center;
   gap: 2px 4px;
   color: #475569;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 18px;
 }
 
 .agreement-load-meta .agreement-badge {
@@ -183,7 +183,6 @@ body.agreement-load-dragging {
   border-radius: 4px;
   background: #edf2f7;
   color: #334155;
-  font-size: 12px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -241,7 +240,7 @@ body.agreement-load-dragging {
   border-radius: 7px;
   background: #f8fafc;
   color: #475569;
-  font-size: 13px;
+  font-size: 14px;
   text-align: center;
 }
 
@@ -263,7 +262,7 @@ body.agreement-load-dragging {
 
 .agreement-load-pagination__info {
   color: #475569;
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
