@@ -46,6 +46,18 @@ const assert = require('node:assert/strict');
   assert.match(messages[0].text, /총 2건, 협정 부탁드립니다\./);
   assert.match(messages[1].text, /B 29%/);
 
+  const unrelated = [{ ...first[0], noticeNo: '다른 공고', members: [
+    { ...first[0].members[0], name: 'C', bizNo: '3333333333' },
+  ] }];
+  const adjacentMessages = groupBoardSmsMessages([
+    { path: 'one', items: first }, { path: 'unrelated', items: unrelated },
+    { path: 'three', items: third }, { path: 'two', items: second },
+  ]);
+  assert.deepEqual(adjacentMessages.map(({ noticeCount }) => noticeCount), [2, 1, 1]);
+  assert.match(adjacentMessages[0].text, /B 30%/);
+  assert.match(adjacentMessages[1].text, /B 29%/);
+  assert.match(adjacentMessages[2].text, /C 30%/);
+
   const legacyBoard = build('4', { groupContractShares: undefined });
   const clearedOverride = build('5', { groupContractShares: [['', '']] });
   for (const [item] of [legacyBoard, clearedOverride]) assert.match(generateOne(item), /B 25\.68%/);

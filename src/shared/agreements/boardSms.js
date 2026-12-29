@@ -72,36 +72,47 @@ export function buildBoardSmsItems({
   return { items, skippedAssignments };
 }
 
-function coalitionKey(item) {
-  const participantKey = (member) => {
+function coalitionKeys(item) {
+  const identify = (member) => {
     const bizNo = normalizeBizNo(member.bizNo);
     const share = Number(formatSmsShare(member.share, member.shareIsPercent));
-    return bizNo.length === 10 && Number.isFinite(share) ? `${bizNo}:${share}` : null;
+    return bizNo.length === 10 && Number.isFinite(share) ? { bizNo, share } : null;
   };
-  const leader = participantKey(item.leader);
-  const members = item.members.map(participantKey);
-  const split = item.splitMember ? participantKey(item.splitMember) : null;
+  const leader = identify(item.leader);
+  const members = item.members.map(identify);
+  const split = item.splitMember ? identify(item.splitMember) : null;
   if (!leader || members.includes(null) || (item.splitMember && !split)) return null;
-  return JSON.stringify([
-    String(item.owner || '').trim(), leader, members.sort(), split, item.splitMember?.label || '',
-  ]);
+  members.sort((a, b) => a.bizNo.localeCompare(b.bizNo) || a.share - b.share);
+  return {
+    companies: JSON.stringify([
+      String(item.owner || '').trim(), leader.bizNo, members.map(({ bizNo }) => bizNo),
+      split?.bizNo, item.splitMember?.label || '',
+    ]),
+    shares: JSON.stringify([leader.share, members.map(({ share }) => share), split?.share]),
+  };
 }
 
 export function groupBoardSmsMessages(boards) {
-  const groups = new Map();
+  const coalitions = new Map();
 
   for (const { path, items } of boards) {
     for (const item of items) {
-      const key = coalitionKey(item) ?? Symbol();
-      if (!groups.has(key)) groups.set(key, { item, notices: new Map() });
-      const { notices } = groups.get(key);
+      const keys = coalitionKeys(item);
+      const companyKey = keys?.companies ?? Symbol();
+      if (!coalitions.has(companyKey)) coalitions.set(companyKey, new Map());
+      const shareGroups = coalitions.get(companyKey);
+      const shareKey = keys?.shares;
+      if (!shareGroups.has(shareKey)) shareGroups.set(shareKey, { item, notices: new Map() });
+      const { notices } = shareGroups.get(shareKey);
       const noticeKey = String(item.noticeNo || '').trim().toUpperCase() || path;
       if (!notices.has(noticeKey)) notices.set(noticeKey, { noticeNo: item.noticeNo, title: item.title });
     }
   }
 
-  return Array.from(groups.values(), ({ item, notices }) => ({
-    noticeCount: notices.size,
-    text: generateOne(item, Array.from(notices.values())),
-  }));
+  return Array.from(coalitions.values()).flatMap((shareGroups) => (
+    Array.from(shareGroups.values(), ({ item, notices }) => ({
+      noticeCount: notices.size,
+      text: generateOne(item, Array.from(notices.values())),
+    }))
+  ));
 }
