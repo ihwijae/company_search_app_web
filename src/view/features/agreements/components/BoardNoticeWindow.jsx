@@ -1,6 +1,5 @@
 import React from 'react';
 import AmountInput from '../../../../components/AmountInput.jsx';
-import { getWebRegions } from '../../../../shared/searchClient.js';
 import { usesPpsCriteria } from '../../../../shared/agreements/ownerCriteria.js';
 import { usesBidAmountLimit } from '../../../../shared/agreements/templateConfigs.web.js';
 import { usesNetCostBidFloor } from '../../../../shared/agreements/calculations/bidAmount.js';
@@ -23,6 +22,7 @@ import {
   resolvePerfectPerformance,
   toNumber,
 } from '../model/boardNotice.js';
+import BoardNoticeDutyRegions from './BoardNoticeDutyRegions.jsx';
 import './BoardNoticeWindow.css';
 
 function NoticeField({ label, children, wide = false }) {
@@ -34,61 +34,6 @@ function NoticeField({ label, children, wide = false }) {
   );
 }
 
-function DutyRegionPicker({ fileType, selected, onChange }) {
-  const [query, setQuery] = React.useState('');
-  const [regions, setRegions] = React.useState(null);
-  const [loadError, setLoadError] = React.useState(false);
-
-  React.useEffect(() => {
-    let active = true;
-    getWebRegions(fileType || 'all')
-      .then((data) => {
-        if (!active) return;
-        const names = Array.isArray(data) ? data : [];
-        setRegions([...new Set(names.map((name) => String(name || '').trim()).filter((name) => name && name !== '전체'))]
-          .sort((a, b) => a.localeCompare(b, 'ko-KR')));
-      })
-      .catch(() => {
-        if (active) setLoadError(true);
-      });
-    return () => { active = false; };
-  }, [fileType]);
-
-  const keyword = query.trim().toLowerCase();
-  const results = [...new Set([...selected, ...(regions || [])])]
-    .filter((region) => region.toLowerCase().includes(keyword));
-
-  return (
-    <div className="board-notice-region-picker">
-      <input
-        className="input"
-        aria-label="지역명 검색"
-        placeholder="지역명 검색"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
-      />
-      {loadError && <p role="status">지역 목록을 불러오지 못했습니다.</p>}
-      {!regions && !loadError && <p role="status">지역 목록 불러오는 중…</p>}
-      {regions && results.length === 0 && <p role="status">검색 결과가 없습니다.</p>}
-      {results.length > 0 && (
-        <div className="board-notice-region-options">
-          {results.map((region) => (
-            <label key={region}>
-              <input
-                type="checkbox"
-                checked={selected.includes(region)}
-                onChange={(event) => onChange(event.target.checked ? [...selected, region] : selected.filter((name) => name !== region))}
-              />
-              {region}
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAutoBase, onSave, onClose }) {
   const titleRef = React.useRef(null);
   const [original] = React.useState(initialNotice);
@@ -97,7 +42,6 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
   const [deadline, setDeadline] = React.useState(() => parseBidDeadlineParts(original.bidDeadline));
   const [deadlineEdited, setDeadlineEdited] = React.useState(false);
   const [deadlineError, setDeadlineError] = React.useState('');
-  const [regionPickerOpen, setRegionPickerOpen] = React.useState(false);
 
   React.useEffect(() => {
     titleRef.current?.focus();
@@ -190,9 +134,9 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
           <button type="button" className="board-notice-close" aria-label="닫기" onClick={onClose}>×</button>
         </header>
         <div className="board-notice-window-body">
-          <fieldset>
-            <legend>기본 정보</legend>
-            <div className="board-notice-fields">
+          <section className="board-notice-section" aria-labelledby="board-notice-basic-title">
+            <h3 id="board-notice-basic-title">기본 정보</h3>
+            <div className="board-notice-fields board-notice-fields--basic">
               <NoticeField label="발주처">
                 <select value={group.id} onChange={(event) => {
                   const next = agreementGroupsForBoard.find((item) => item.id === event.target.value);
@@ -237,10 +181,10 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
                 <p className="board-notice-warning is-wide" role="status">공종 변경을 반영하면 기존 후보와 업체 배치가 초기화됩니다.</p>
               )}
             </div>
-          </fieldset>
+          </section>
 
-          <fieldset>
-            <legend>금액 및 투찰</legend>
+          <section className="board-notice-section" aria-labelledby="board-notice-amounts-title">
+            <h3 id="board-notice-amounts-title">금액 및 투찰</h3>
             <div className="board-notice-fields">
               <NoticeField label="추정가격">
                 <AmountInput value={draft.estimatedAmount} onChange={(value) => { setManualBase(false); setField('estimatedAmount')(value); }} placeholder="원" />
@@ -307,10 +251,10 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
                 />
               </NoticeField>
             </div>
-          </fieldset>
+          </section>
 
-          <fieldset>
-            <legend>참가자격 및 의무지역</legend>
+          <section className="board-notice-section" aria-labelledby="board-notice-eligibility-title">
+            <h3 id="board-notice-eligibility-title">참가자격 및 의무지역</h3>
             <div className="board-notice-fields">
               <NoticeField label="참가자격 산출방식">
                 <select value={draft.entryMode} onChange={(event) => {
@@ -344,24 +288,10 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
                   <NoticeField label="분담이행 참가자격"><AmountInput value={draft.splitEntryAmount} onChange={setField('splitEntryAmount')} placeholder="원" /></NoticeField>
                 </>
               )}
-              <div className="board-notice-field is-wide">
-                <span>의무지역</span>
-                <div className="board-notice-region-actions">
-                  <span>{draft.dutyRegions.join(' / ') || '미지정'}</span>
-                  <button type="button" className="excel-btn" aria-expanded={regionPickerOpen} onClick={() => setRegionPickerOpen((open) => !open)}>
-                    {regionPickerOpen ? '지역 목록 닫기' : '지역 선택'}
-                  </button>
-                  {draft.dutyRegions.length > 0 && (
-                    <button type="button" className="excel-btn" onClick={() => setField('dutyRegions')([])}>선택 초기화</button>
-                  )}
-                </div>
-                {regionPickerOpen && (
-                  <DutyRegionPicker key={draft.fileType} fileType={draft.fileType} selected={draft.dutyRegions} onChange={setField('dutyRegions')} />
-                )}
-              </div>
               <NoticeField label="의무지분 (%)"><input inputMode="decimal" value={draft.regionDutyRate} onChange={changeField('regionDutyRate')} placeholder="예: 49" /></NoticeField>
             </div>
-          </fieldset>
+            <BoardNoticeDutyRegions fileType={draft.fileType} selected={draft.dutyRegions} onChange={setField('dutyRegions')} />
+          </section>
         </div>
         <footer className="board-notice-window-footer">
           <button type="button" className="excel-btn" onClick={onClose}>취소</button>

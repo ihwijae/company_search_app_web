@@ -1786,7 +1786,6 @@ export default function AgreementBoardWindow({
     loadItems: filteredLoadItems,
     loadBusy,
     loadError,
-    loadRootPath,
     dutyRegionOptions,
     setLoadFilters,
     openLoadModal,
@@ -1797,7 +1796,6 @@ export default function AgreementBoardWindow({
     handleDeleteAgreement,
     handleSetSmsStatus,
     handleSetLoadItemSmsStatus,
-    handlePickRoot,
     resetFilters,
   } = useAgreementBoardStorage({
     ownerId,
@@ -7254,8 +7252,6 @@ export default function AgreementBoardWindow({
       onClose={closeLoadModal}
       filters={loadFilters}
       setFilters={setLoadFilters}
-      rootPath={loadRootPath}
-      onPickRoot={handlePickRoot}
       dutyRegionOptions={dutyRegionOptions}
       rangeOptions={loadRangeOptions}
       agreementGroups={agreementGroupsForBoard}

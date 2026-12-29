@@ -1,12 +1,14 @@
 import React from 'react';
+import AmountInput from '../../../../components/AmountInput.jsx';
+import './AgreementLoadModal.css';
+
+const AGREEMENTS_PER_PAGE = 20;
 
 export default function AgreementLoadModal({
   open,
   onClose,
   filters,
   setFilters,
-  rootPath,
-  onPickRoot,
   dutyRegionOptions,
   rangeOptions,
   agreementGroups,
@@ -21,18 +23,18 @@ export default function AgreementLoadModal({
   formatAmount,
   detachedWindow = false,
 }) {
-  const pageSize = 5;
   const modalRef = React.useRef(null);
+  const listRef = React.useRef(null);
   const dragStateRef = React.useRef(null);
   const userMovedRef = React.useRef(false);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [position, setPosition] = React.useState({ x: 24, y: 24 });
   const [smsUpdatingPaths, setSmsUpdatingPaths] = React.useState([]);
   const smsUpdatingPathsRef = React.useRef(new Set());
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(items.length / AGREEMENTS_PER_PAGE));
   const pagedItems = React.useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return items.slice(start, start + pageSize);
+    const start = (currentPage - 1) * AGREEMENTS_PER_PAGE;
+    return items.slice(start, start + AGREEMENTS_PER_PAGE);
   }, [currentPage, items]);
 
   const clampPosition = React.useCallback((nextX, nextY) => {
@@ -60,6 +62,10 @@ export default function AgreementLoadModal({
     if (!open) return;
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages, open]);
+
+  React.useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [currentPage, filters, open]);
 
   React.useEffect(() => {
     if (!open || detachedWindow) return undefined;
@@ -176,18 +182,8 @@ export default function AgreementLoadModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="agreement-load-header" onPointerDown={handleDragStart}>
-          <div>
-            <h3>협정 불러오기</h3>
-            <p>필터를 선택해서 원하는 협정을 찾으세요.</p>
-          </div>
-          <button type="button" className="agreement-load-close" onClick={onClose}>×</button>
-        </div>
-        <div className="agreement-load-root">
-          <div className="agreement-load-root__info">
-            <span>저장 폴더</span>
-            <strong>{rootPath || '경로를 선택해 주세요.'}</strong>
-          </div>
-          <button type="button" className="excel-btn" onClick={onPickRoot}>폴더 변경</button>
+          <h3>협정 불러오기</h3>
+          <button type="button" className="agreement-load-close" aria-label="닫기" onClick={onClose}>×</button>
         </div>
         <div className="agreement-load-filters">
           <label>
@@ -198,7 +194,7 @@ export default function AgreementLoadModal({
               placeholder="공고번호 입력"
             />
           </label>
-          <label>
+          <label className="agreement-load-filter-title">
             <span>공고명 검색</span>
             <input
               value={filters.noticeTitle || ''}
@@ -256,18 +252,18 @@ export default function AgreementLoadModal({
           </label>
           <label>
             <span>추정금액 최소</span>
-            <input
+            <AmountInput
               value={filters.amountMin}
-              onChange={(event) => setFilters((prev) => ({ ...prev, amountMin: event.target.value }))}
-              placeholder="예: 5000000000"
+              onChange={(value) => setFilters((prev) => ({ ...prev, amountMin: value }))}
+              placeholder="최소 금액"
             />
           </label>
           <label>
             <span>추정금액 최대</span>
-            <input
+            <AmountInput
               value={filters.amountMax}
-              onChange={(event) => setFilters((prev) => ({ ...prev, amountMax: event.target.value }))}
-              placeholder="예: 10000000000"
+              onChange={(value) => setFilters((prev) => ({ ...prev, amountMax: value }))}
+              placeholder="최대 금액"
             />
           </label>
           <label>
@@ -295,7 +291,7 @@ export default function AgreementLoadModal({
           </label>
           <button type="button" className="excel-btn" onClick={onResetFilters}>필터 초기화</button>
         </div>
-        <div className="agreement-load-list">
+        <div className="agreement-load-list" ref={listRef}>
           {busy && <div className="agreement-load-empty">불러오는 중...</div>}
           {!busy && error && <div className="agreement-load-error">{error}</div>}
           {!busy && !error && items.length === 0 && (
@@ -305,7 +301,7 @@ export default function AgreementLoadModal({
             const meta = item.meta || {};
             const isSmsSent = String(meta.smsStatus || '').trim().toLowerCase() === 'sent';
             const isSmsUpdating = smsUpdatingPaths.includes(item.path);
-            const noticeTitle = [meta.noticeNo, meta.noticeTitle].filter(Boolean).join('-');
+            const noticeTitle = [meta.noticeNo, meta.noticeTitle].filter(Boolean).join(' · ') || '협정';
             const dutyRegions = Array.isArray(meta.dutyRegions) ? meta.dutyRegions.filter(Boolean) : [];
             const amountLabel = meta.estimatedAmount != null
               ? formatAmount(meta.estimatedAmount)
@@ -313,35 +309,33 @@ export default function AgreementLoadModal({
             return (
               <div key={item.path} className={`agreement-load-item${isSmsSent ? ' is-sent' : ''}`}>
                 <div className="agreement-load-main">
-                  <div className="agreement-load-title">
-                    <strong>{noticeTitle || meta.noticeTitle || meta.noticeNo || '협정'}</strong>
+                  <strong className="agreement-load-title" title={noticeTitle}>{noticeTitle}</strong>
+                  <div className="agreement-load-meta">
                     {(meta.ownerLabel || meta.ownerId) && (
-                      <span className={`${resolveOwnerBadgeClass(meta.ownerLabel || meta.ownerId)} agreement-badge--primary-meta`}>
+                      <span className={resolveOwnerBadgeClass(meta.ownerLabel || meta.ownerId)}>
                         {meta.ownerLabel || meta.ownerId}
                       </span>
                     )}
                     {(meta.rangeLabel || meta.rangeId) && (
-                      <span className="agreement-badge agreement-badge--primary-meta agreement-badge--range">
+                      <span className="agreement-badge agreement-badge--range">
                         {meta.rangeLabel || meta.rangeId}
                       </span>
                     )}
                     {meta.industryLabel && (
-                      <span className={`${resolveIndustryBadgeClass(meta.industryLabel)} agreement-badge--primary-meta`}>
+                      <span className={resolveIndustryBadgeClass(meta.industryLabel)}>
                         {meta.industryLabel}
                       </span>
                     )}
                     {dutyRegions.map((region) => (
-                      <span key={region} className="agreement-badge agreement-badge--primary-meta">{region}</span>
+                      <span key={region} className="agreement-badge">{region}</span>
                     ))}
                     {(meta.savedByName || meta.savedById) && (
                       <span className="agreement-badge agreement-badge--saved-by">
                         {meta.savedByName || meta.savedById}
                       </span>
                     )}
-                  </div>
-                  <div className="agreement-load-meta">
-                    <span>추정금액 {amountLabel || '-'}</span>
-                    <span>개찰일 {meta.noticeDate || '-'}</span>
+                    <span className="agreement-load-detail">추정금액 {amountLabel || '-'}</span>
+                    <span className="agreement-load-detail">개찰일 {meta.noticeDate || '-'}</span>
                   </div>
                 </div>
                 <div className="agreement-load-actions">
