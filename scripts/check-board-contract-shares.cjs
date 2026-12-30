@@ -84,5 +84,23 @@ const assert = require('node:assert/strict');
   assert.match(buildInconMemoText({ ...memoBoard, groupContractShares: [['', '29.5']] }), /아람이엔테크㈜ 70%\n구성사 29\.5% \[222-22-22222\]/);
   assert.equal(buildInconMemoText({ ...memoBoard, groupContractShares: undefined }), '아람이엔테크㈜ 70%\n구성사 25.68% [222-22-22222]\n\n소방분담  분담사 100%\n\n아람이엔테크㈜ 90%');
   assert.deepEqual(memoBoard.groupShares, [['70', '25.68', '', '100'], ['90'], ['99']]);
+
+  const mixedSectionMemo = buildInconMemoText({
+    groupAssignments: [['lower'], ['lower', 'upper'], ['lower', null, 'electric']],
+    groupShares: [[100], [60, 40], [100, '', 100]],
+    participantMap: new Map([
+      ['lower', { candidate: { name: '지음이엔아이㈜' } }],
+      ['upper', { candidate: { name: '아람이엔테크㈜' } }],
+      ['electric', { candidate: { name: '일렉트릭(주)', bizNo: '212-81-53400' } }],
+    ]),
+    isSplitAssignedSlot: (slotIndex) => slotIndex === 2,
+    splitLabel: '소방분담',
+  });
+  assert.equal(mixedSectionMemo, [
+    '지음이엔아이㈜ 60%\n아람이엔테크㈜ 40%',
+    '지음이엔아이 단독\n\n소방분담  일렉트릭(주) 100%',
+    '-----------\n\n지음이엔아이 단독',
+  ].join('\n\n'));
+
   console.log('PASS: actual share overrides, reassignment, score isolation, single and batch SMS, Incon memo, and legacy defaults');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

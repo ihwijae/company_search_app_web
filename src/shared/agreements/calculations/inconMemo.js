@@ -102,6 +102,10 @@ const UPPER_SECTION_TARGETS = new Set([
   '에코엠이엔씨',
 ]);
 
+const UPPER_SECTION_BIZ_NO_TARGETS = new Set([
+  '2128153400', // 일렉트릭(주)
+]);
+
 const getSoloDisplayName = (name) => {
   const stripped = stripCompanyCorp(name);
   return stripped;
@@ -151,8 +155,8 @@ const hasTopAmountLeader = (members) => {
 
 const classifyGroupSection = (members) => {
   const normalizedNames = members.map((member) => normalizeCompanyKey(member.name));
-  if (normalizedNames.some((name) => LOWER_SECTION_TARGETS.has(name))) return 'lower';
   if (normalizedNames.some((name) => UPPER_SECTION_TARGETS.has(name))) return 'upper';
+  if (normalizedNames.some((name) => LOWER_SECTION_TARGETS.has(name))) return 'lower';
   return null;
 };
 
@@ -208,7 +212,10 @@ export const buildInconMemoText = ({
       topLines.push(`${getSoloDisplayName(membersForClassify[0].name)} 금액`);
     }
 
-    const section = classifyGroupSection(membersForClassify);
+    const hasUpperSectionBizNo = members.some((member) => (
+      UPPER_SECTION_BIZ_NO_TARGETS.has(normalizeBizNo(member.bizNo))
+    ));
+    const section = hasUpperSectionBizNo ? 'upper' : classifyGroupSection(membersForClassify);
     if (!section) return;
 
     const block = buildGroupBlock(baseMembers, leaderBizNoOnlyFormat || lhLeaderBizNoFormat);
