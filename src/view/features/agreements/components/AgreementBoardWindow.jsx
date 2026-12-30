@@ -2937,6 +2937,7 @@ export default function AgreementBoardWindow({
       dutyRegions,
       groupAssignments,
       groupShares,
+      groupContractShares,
       groupApprovals,
       participantMap,
       leaderBizNoOnlyFormat: needsLeaderBizNo(ownerId),
@@ -2964,13 +2965,14 @@ export default function AgreementBoardWindow({
       showHeaderAlert('클립보드 복사에 실패했습니다.');
     }
   }, [
-    isLHOwner,
+    ownerId,
     isLh100To300,
     dutyRegions,
     fileType,
     groupAssignments,
     groupApprovals,
     groupShares,
+    groupContractShares,
     participantMap,
     isSplitAssignedSlot,
     splitIndustryLabel,

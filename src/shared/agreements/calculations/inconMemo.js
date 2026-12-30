@@ -1,3 +1,5 @@
+import { readContractShareOverride } from '../boardContractShares.js';
+
 const normalizeBizNo = (value) => String(value || '').replace(/[^0-9]/g, '');
 
 const normalizeCompanyKey = (value) => (
@@ -159,6 +161,7 @@ export const buildInconMemoText = ({
   dutyRegions = [],
   groupAssignments = [],
   groupShares = [],
+  groupContractShares,
   groupApprovals = [],
   participantMap,
   lhLeaderBizNoFormat = false,
@@ -188,7 +191,8 @@ export const buildInconMemoText = ({
       return {
         name: String(getCandidateName(candidate) || '').trim(),
         bizNo: getCandidateBizNo(candidate),
-        share: groupShares[groupIndex]?.[slotIndex] ?? '',
+        share: readContractShareOverride(groupContractShares?.[groupIndex]?.[slotIndex])
+          ?? groupShares[groupIndex]?.[slotIndex] ?? '',
         slotIndex,
         isSplitMember: Boolean(isSplitAssignedSlot(slotIndex)),
       };

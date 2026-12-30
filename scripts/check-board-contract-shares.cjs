@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 (async () => {
   const { readContractShareOverride, remapContractShares } = await import('../src/shared/agreements/boardContractShares.js');
   const { buildBoardSmsItems, groupBoardSmsMessages } = await import('../src/shared/agreements/boardSms.js');
+  const { buildInconMemoText } = await import('../src/shared/agreements/calculations/inconMemo.js');
   const { generateOne } = await import('../src/shared/agreements/generator.js');
 
   const groupAssignments = [['rep-a', 'region-b'], ['rep-c', null]];
@@ -65,5 +66,23 @@ const assert = require('node:assert/strict');
   assert.match(generateOne(fractionalShare[0]), /B 0\.5%/);
   const zeroShare = build('7', { groupContractShares: [['', '0']] });
   assert.match(generateOne(zeroShare[0]), /B 0%/);
-  console.log('PASS: actual share overrides, reassignment, score isolation, single and batch SMS, and legacy defaults');
+
+  const memoBoard = {
+    groupAssignments: [['leader', 'member', null, 'split'], ['leader'], ['leader']],
+    groupShares: [['70', '25.68', '', '100'], ['90'], ['99']],
+    groupContractShares: [['70.5', '', '', '0'], ['100'], ['99']],
+    groupApprovals: ['알림', '', '취소'],
+    participantMap: new Map([
+      ['leader', { candidate: { name: '아람이엔테크㈜' } }],
+      ['member', { candidate: { name: '구성사', bizNo: '2222222222' } }],
+      ['split', { candidate: { name: '분담사' } }],
+    ]),
+    isSplitAssignedSlot: (slotIndex) => slotIndex === 3,
+    splitLabel: '소방분담',
+  };
+  assert.equal(buildInconMemoText(memoBoard), '아람이엔테크㈜ 70.5%\n구성사 25.68% [222-22-22222]\n\n소방분담  분담사 0%\n\n아람이엔테크 단독');
+  assert.match(buildInconMemoText({ ...memoBoard, groupContractShares: [['', '29.5']] }), /아람이엔테크㈜ 70%\n구성사 29\.5% \[222-22-22222\]/);
+  assert.equal(buildInconMemoText({ ...memoBoard, groupContractShares: undefined }), '아람이엔테크㈜ 70%\n구성사 25.68% [222-22-22222]\n\n소방분담  분담사 100%\n\n아람이엔테크㈜ 90%');
+  assert.deepEqual(memoBoard.groupShares, [['70', '25.68', '', '100'], ['90'], ['99']]);
+  console.log('PASS: actual share overrides, reassignment, score isolation, single and batch SMS, Incon memo, and legacy defaults');
 })().catch((error) => { console.error(error); process.exitCode = 1; });
