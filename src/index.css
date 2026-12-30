@@ -1925,25 +1925,11 @@ body {
   cursor: pointer;
 }
 
-.mail-smtp-sender {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px 12px;
-  margin-top: 10px;
-}
-
 .mail-hint {
   display: block;
   margin: 4px 0 0;
   font-size: 12px;
   color: #64748b;
-}
-
-.mail-smtp-server-notice {
-  margin-top: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: #1e293b;
 }
 
 .mail-smtp-custom {

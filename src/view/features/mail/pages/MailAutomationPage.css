@@ -1,5 +1,5 @@
 /* Mail-only presentation. Shared navigation and evaluation rules stay independent. */
-:is(.mail-stage, .mail-addressbook-window, .mail-addressbook-modal) {
+:is(.mail-stage, .mail-addressbook-window, .mail-addressbook-modal, .mail-account-dialog) {
   --mail-ink: #263449;
   --mail-secondary: #5d6e85;
   --mail-border: #e3e9f1;
@@ -75,8 +75,8 @@
 .mail-stage .btn-soft--active { background: #edf4ff; border-color: #bad0f6; color: #2563eb; }
 .mail-stage .btn-soft--active::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 
-:is(.mail-stage, .mail-addressbook-window, .mail-addressbook-modal) button:focus-visible { outline: 3px solid #a8c6fc; outline-offset: 2px; }
-:is(.mail-stage .mail-panel, .mail-addressbook-window) :is(input, select, textarea):where(:not([type="checkbox"]):not([type="file"])) {
+:is(.mail-stage, .mail-addressbook-window, .mail-addressbook-modal, .mail-account-dialog) button:focus-visible { outline: 3px solid #a8c6fc; outline-offset: 2px; }
+:is(.mail-stage .mail-panel, .mail-addressbook-window, .mail-account-dialog) :is(input, select, textarea):where(:not([type="checkbox"]):not([type="file"])) {
   width: 100%;
   min-width: 0;
   border: 1px solid #dfe6ef;
@@ -90,9 +90,9 @@
   box-shadow: 0 1px 2px #243b5a03;
   transition: background .15s, border-color .15s, box-shadow .15s;
 }
-:is(.mail-stage .mail-panel, .mail-addressbook-window) :is(input, select):where(:not([type="checkbox"]):not([type="file"])) { height: 42px; }
-:is(.mail-stage, .mail-addressbook-window) :is(input, textarea)::placeholder { color: #8a98ac; font-size: 14px; }
-:is(.mail-stage, .mail-addressbook-window) :is(input, select, textarea):focus { outline: none; border-color: #7fa8ef; box-shadow: 0 0 0 3px #2563eb0e; background: #fff; }
+:is(.mail-stage .mail-panel, .mail-addressbook-window, .mail-account-dialog) :is(input, select):where(:not([type="checkbox"]):not([type="file"])) { height: 42px; }
+:is(.mail-stage, .mail-addressbook-window, .mail-account-dialog) :is(input, textarea)::placeholder { color: #8a98ac; font-size: 14px; }
+:is(.mail-stage, .mail-addressbook-window, .mail-account-dialog) :is(input, select, textarea):focus { outline: none; border-color: #7fa8ef; box-shadow: 0 0 0 3px #2563eb0e; background: #fff; }
 .mail-stage .mail-section select { padding-right: 29px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2377879f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6 3 3 3-3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
 
 .mail-stage .mail-upload { gap: 16px; }
@@ -122,11 +122,13 @@
 .mail-stage .mail-section h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 1px; color: #33465f; font-size: 15px; font-weight: 700; letter-spacing: -.2px; }
 .mail-stage .mail-section h3 .mail-icon { color: #7b91b0; }
 .mail-stage .mail-section label { gap: 7px; color: #5b6d85; font-size: 14px; line-height: 1.5; }
-.mail-stage .mail-hint { margin-top: 0; color: #7a899e; font-size: 13px; line-height: 1.8; }
+:is(.mail-stage, .mail-account-dialog) .mail-hint { margin-top: 0; color: #7a899e; font-size: 13px; line-height: 1.8; }
 .mail-stage .mail-smtp-profile-manager { display: grid; gap: 11px; }
 .mail-stage .mail-smtp-profile-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.mail-stage .mail-smtp-server-notice { width: fit-content; padding: 5px 9px; border: 1px solid #e5ecf4; border-radius: 6px; background: #f7f9fc; color: #6b7f99; font-size: 12px; font-weight: 500; }
-.mail-stage .mail-smtp-sender { margin-top: 0; gap: 11px; }
+.mail-account-dialog.dialog-box { min-width: 0; padding: clamp(16px, 5vw, 24px); border-radius: 12px; color: var(--mail-ink); }
+.mail-account-dialog__fields { display: grid; gap: 12px; padding: 4px; }
+.mail-account-dialog__fields label { display: grid; gap: 6px; font-size: 14px; }
+.mail-account-dialog .mail-smtp-server-notice { width: fit-content; padding: 5px 9px; border: 1px solid var(--mail-border); border-radius: 6px; background: var(--mail-surface); color: var(--mail-secondary); font-size: 12px; font-weight: 500; }
 .mail-stage .mail-template-owner-row { gap: 7px; }
 .mail-stage .mail-template-owner-row > .btn-soft { padding-inline: 9px; }
 .mail-stage .mail-section textarea { padding: 11px; min-height: 130px; color: #526784; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; line-height: 1.8; background: #fcfdff; }

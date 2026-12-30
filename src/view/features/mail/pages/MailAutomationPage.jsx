@@ -16,6 +16,7 @@ import VendorFolderDialog from '../components/VendorFolderDialog.jsx';
 import MailIcon from '../components/MailIcon.jsx';
 import MailProgressDialog from '../components/MailProgressDialog.jsx';
 import MailAddressBookWindow from '../components/MailAddressBookWindow.jsx';
+import MailAccountSettingsDialog from '../components/MailAccountSettingsDialog.jsx';
 import { getAssignedRecipients, getLoadedSmtpProfile, normalizeMailVendorName as normalizeVendorName } from '../services/recipientAssignment.js';
 import { buildProjectFolderPlan } from '../services/vendorFolders.js';
 import {
@@ -337,6 +338,7 @@ function MailAutomationPageInner() {
   const [replyTo, setReplyTo] = React.useState(() => initialDraft.replyTo || '');
   const [smtpProfileName, setSmtpProfileName] = React.useState(() => initialDraft.smtpProfileName || '');
   const [naverPassword, setNaverPassword] = React.useState('');
+  const [mailAccountSettingsOpen, setMailAccountSettingsOpen] = React.useState(false);
   const [loadedSmtpProfileId, setLoadedSmtpProfileId] = React.useState('');
   const [sendDelay, setSendDelay] = React.useState(() => {
     const saved = Number(initialDraft.sendDelay);
@@ -1663,28 +1665,10 @@ function MailAutomationPageInner() {
                     <button type="button" className="btn-soft" onClick={handleDeleteSmtpProfile} disabled={!selectedSmtpProfileId}>삭제</button>
                   </div>
                 </div>
-                <p className="mail-hint mail-smtp-server-notice">SMTP 서버: Naver (smtp.naver.com)</p>
-                <div className="mail-smtp-sender">
-                  <label>
-                    발신자 이름
-                    <input value={senderName} onChange={(event) => setSenderName(event.target.value)} placeholder="예: 홍길동" />
-                  </label>
-                  <label>
-                    발신 이메일
-                    <input value={senderEmail} onChange={(event) => setSenderEmail(event.target.value)} placeholder="example@company.com" />
-                  </label>
+                <div className="mail-smtp-profile-buttons">
+                  <button type="button" className="btn-soft" aria-haspopup="dialog" aria-expanded={mailAccountSettingsOpen} onClick={() => setMailAccountSettingsOpen(true)}>메일 계정설정</button>
+                  <button type="button" className="btn-soft" onClick={handleTestMail}>테스트 메일 보내기</button>
                 </div>
-                <label>
-                  SMTP 비밀번호
-                  <input
-                    type="password"
-                    value={naverPassword}
-                    onChange={(event) => setNaverPassword(event.target.value)}
-                    placeholder="네이버 메일 비밀번호 또는 SMTP 전용 비밀번호"
-                  />
-                  <span className="mail-hint">네이버 메일 환경설정에서 SMTP/IMAP 사용을 허용해야 합니다.</span>
-                </label>
-                <button type="button" className="btn-soft" onClick={handleTestMail}>테스트 메일 보내기</button>
               </div>
 
               <div className="mail-section">
@@ -1888,6 +1872,19 @@ function MailAutomationPageInner() {
           </div>
         </div>
       </div>
+      {mailAccountSettingsOpen && (
+        <MailAccountSettingsDialog
+          senderName={senderName}
+          senderEmail={senderEmail}
+          naverPassword={naverPassword}
+          onApply={(account) => {
+            setSenderName(account.senderName);
+            setSenderEmail(account.senderEmail);
+            setNaverPassword(account.naverPassword);
+          }}
+          onClose={() => setMailAccountSettingsOpen(false)}
+        />
+      )}
       {folderDialogOpen && <VendorFolderDialog folders={vendorFolders} recipients={recipients} assignment={assignedRecipients} fileName={folderSourceFileName} profile={loadedFolderProfile} onClose={() => setFolderDialogOpen(false)} />}
       {previewOpen && (
         <div className="mail-addressbook-overlay" role="presentation">
