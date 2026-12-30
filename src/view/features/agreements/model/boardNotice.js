@@ -157,13 +157,15 @@ export function resolveNoticeBidDefaults(ownerKeyUpper, rangeKey) {
   return null;
 }
 
-export function resolveNoticeBaseAmount({ estimatedAmount, baseAmount, baseMultiplier, lastAuto, baseTouched }) {
+export function resolveNoticeBaseAmount({ estimatedAmount, baseAmount, baseMultiplier, baseAmountMode }) {
+  if (baseMultiplier == null || baseAmountMode === 'manual') {
+    return { mode: 'manual', value: baseAmount };
+  }
+
   const estimated = parseAmountValue(estimatedAmount);
   const autoFormatted = formatPlainAmount(estimated > 0 ? Math.round(estimated * baseMultiplier) : 0);
-  const current = normalizeAmountToken(baseAmount);
-  const auto = normalizeAmountToken(autoFormatted);
-  const canUpdate = !baseTouched && (!current || current === normalizeAmountToken(lastAuto));
-  return { autoFormatted, value: canUpdate && current !== auto ? autoFormatted : baseAmount };
+  const sameAmount = normalizeAmountToken(baseAmount) === normalizeAmountToken(autoFormatted);
+  return { mode: 'auto', value: sameAmount ? baseAmount : autoFormatted };
 }
 
 export function calculateNoticeBidAmount({ ownerId, selectedRangeKey, baseAmount, bidRate, adjustmentRate, aValue, netCostAmount }) {

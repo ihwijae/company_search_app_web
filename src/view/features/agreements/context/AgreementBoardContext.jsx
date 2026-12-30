@@ -42,6 +42,7 @@ const initialState = {
   splitIndustryLabel: '',
   splitEntryAmount: '',
   baseAmount: '',
+  baseAmountMode: 'auto',
   estimatedAmount: '',
   bidAmount: '',
   bidAmountMode: 'auto',

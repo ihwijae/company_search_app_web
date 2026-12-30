@@ -1,6 +1,5 @@
 import React from 'react';
 import AmountInput from '../../../../components/AmountInput.jsx';
-import { usesPpsCriteria } from '../../../../shared/agreements/ownerCriteria.js';
 import { usesBidAmountLimit } from '../../../../shared/agreements/templateConfigs.web.js';
 import { usesNetCostBidFloor } from '../../../../shared/agreements/calculations/bidAmount.js';
 import { calculateNetCostBonus, resolveNetCostBonusConfig } from '../../../../shared/agreements/calculations/netCostBonus.js';
@@ -13,8 +12,6 @@ import {
   INDUSTRY_OPTIONS,
   isLhSplitRange,
   LH_100_TO_300_KEY,
-  MOIS_30_TO_50_KEY,
-  MOIS_50_TO_100_KEY,
   normalizeLhRangeKey,
   parseBidDeadlineParts,
   resolveNoticeBaseAmount,
@@ -34,11 +31,10 @@ function NoticeField({ label, children, wide = false }) {
   );
 }
 
-export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAutoBase, onSave, onClose }) {
+export default function BoardNoticeWindow({ initialNotice, onSave, onClose }) {
   const titleRef = React.useRef(null);
   const [original] = React.useState(initialNotice);
   const [updates, setUpdates] = React.useState({});
-  const [manualBase, setManualBase] = React.useState(undefined);
   const [deadline, setDeadline] = React.useState(() => parseBidDeadlineParts(original.bidDeadline));
   const [deadlineEdited, setDeadlineEdited] = React.useState(false);
   const [deadlineError, setDeadlineError] = React.useState('');
@@ -51,24 +47,20 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
   const ownerKey = String(draft.ownerId || '').toUpperCase();
   const group = agreementGroupsForBoard.find((item) => item.ownerId.toUpperCase() === ownerKey) || agreementGroupsForBoard[0];
   const rangeKey = draft.rangeId;
-  const scopeChanged = draft.ownerId !== original.ownerId || rangeKey !== original.rangeId;
   const isLh = ownerKey === 'LH';
   const isSplit = isLh && isLhSplitRange(rangeKey);
   const showAValue = !isLh || rangeKey !== LH_100_TO_300_KEY;
   const hasBidCriteria = usesBidAmountLimit(ownerKey, rangeKey);
   const defaults = resolveNoticeBidDefaults(ownerKey, rangeKey);
   const netCostConfig = resolveNetCostBonusConfig(draft.ownerId, isLh ? normalizeLhRangeKey(rangeKey) : rangeKey);
-  const automaticBase = defaults ? resolveNoticeBaseAmount({
-    estimatedAmount: draft.estimatedAmount,
-    baseAmount: draft.baseAmount,
-    baseMultiplier: defaults.baseMultiplier,
-    lastAuto: scopeChanged ? '' : lastAutoBase,
-    baseTouched: manualBase ?? (!scopeChanged && baseTouched),
-  }).value : draft.baseAmount;
+  const { mode: baseAmountMode, value: baseAmount } = resolveNoticeBaseAmount({
+    ...draft,
+    baseMultiplier: defaults?.baseMultiplier,
+  });
   const bidRate = draft.bidRate || defaults?.bidRate || '';
   const adjustmentRate = draft.adjustmentRate || defaults?.adjustmentRate || '';
   const autoBid = calculateNoticeBidAmount({
-    ...draft, selectedRangeKey: rangeKey, baseAmount: automaticBase, bidRate, adjustmentRate,
+    ...draft, selectedRangeKey: rangeKey, baseAmount, bidRate, adjustmentRate,
   });
   const autoMode = draft.bidAmountMode !== 'manual';
   const bidAmount = autoMode && (defaults || usesNetCostBidFloor(draft.ownerId, rangeKey))
@@ -78,12 +70,12 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
     ownerKeyUpper: ownerKey,
     selectedRangeKey: rangeKey,
     estimatedAmount: draft.estimatedAmount,
-    baseAmount: automaticBase,
+    baseAmount,
     fileType: draft.fileType,
   });
   const netCostBonus = calculateNetCostBonus({
     config: netCostConfig,
-    baseAmount: toNumber(automaticBase),
+    baseAmount: toNumber(baseAmount),
     netCostAmount: toNumber(draft.netCostAmount),
     aValue: toNumber(draft.aValue),
   });
@@ -92,10 +84,18 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
   const setField = (key) => (value) => update({ [key]: value });
   const changeField = (key) => (event) => setField(key)(event.target.value);
   const changeScope = (ownerId, rangeId) => {
-    setManualBase(undefined);
+    const nextDefaults = resolveNoticeBidDefaults(String(ownerId).toUpperCase(), rangeId);
+    const nextBase = resolveNoticeBaseAmount({
+      estimatedAmount: draft.estimatedAmount,
+      baseAmount,
+      baseAmountMode: defaults ? baseAmountMode : undefined,
+      baseMultiplier: nextDefaults?.baseMultiplier,
+    });
     update({
       ownerId,
       rangeId,
+      baseAmount: nextBase.value,
+      baseAmountMode: nextBase.mode,
       ...(!usesBidAmountLimit(ownerId, rangeId) ? { bidAmount: '', bidAmountMode: 'auto' } : {}),
     });
   };
@@ -108,7 +108,7 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
 
   const save = (event) => {
     event.preventDefault();
-    const patch = { ...updates };
+    const patch = { ...updates, baseAmount, baseAmountMode };
     if (deadlineEdited) {
       const nextDeadline = buildBidDeadline(deadline.date, deadline.period, deadline.hour, deadline.minute);
       if (deadline.date && !nextDeadline) {
@@ -117,7 +117,7 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
       }
       patch.bidDeadline = nextDeadline;
     }
-    onSave(patch, manualBase);
+    onSave(patch);
   };
 
   return (
@@ -187,14 +187,24 @@ export default function BoardNoticeWindow({ initialNotice, baseTouched, lastAuto
             <h3 id="board-notice-amounts-title">금액 및 투찰</h3>
             <div className="board-notice-fields">
               <NoticeField label="추정가격">
-                <AmountInput value={draft.estimatedAmount} onChange={(value) => { setManualBase(false); setField('estimatedAmount')(value); }} placeholder="원" />
+                <AmountInput value={draft.estimatedAmount} onChange={setField('estimatedAmount')} placeholder="원" />
               </NoticeField>
-              <NoticeField label="기초금액">
-                <AmountInput value={automaticBase} onChange={(value) => { setManualBase(true); setField('baseAmount')(value); }} placeholder="원" />
-                {(usesPpsCriteria(ownerKey) || (ownerKey === 'MOIS' && [MOIS_30_TO_50_KEY, MOIS_50_TO_100_KEY].includes(rangeKey))) && (
-                  <small>추정가격 × 1.1배</small>
+              <div className="board-notice-field">
+                <NoticeField label="기초금액">
+                  <AmountInput value={baseAmount} onChange={setField('baseAmount')} placeholder="원" readOnly={baseAmountMode === 'auto'} />
+                </NoticeField>
+                {defaults && (
+                  <select
+                    aria-label="기초금액 입력 방식"
+                    value={baseAmountMode}
+                    onChange={(event) => update({ baseAmountMode: event.target.value, baseAmount })}
+                  >
+                    <option value="auto">자동계산</option>
+                    <option value="manual">직접입력</option>
+                  </select>
                 )}
-              </NoticeField>
+                {baseAmountMode === 'auto' && <small>추정가격 × {defaults.baseMultiplier}배</small>}
+              </div>
               {showAValue && <NoticeField label="A값"><AmountInput value={draft.aValue} onChange={setField('aValue')} placeholder="원" /></NoticeField>}
               {showAValue && netCostConfig && (
                 <NoticeField label="순공사원가"><AmountInput value={draft.netCostAmount} onChange={setField('netCostAmount')} placeholder="원" /></NoticeField>

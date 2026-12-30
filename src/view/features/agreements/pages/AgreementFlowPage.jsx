@@ -139,6 +139,7 @@ export default function AgreementFlowPage({
   );
   const showTenderFields = usesBidAmountCriteria;
   const [baseTouched, setBaseTouched] = React.useState(false);
+  const boardBaseAmountMode = baseTouched ? 'manual' : 'auto';
   const [bidTouched, setBidTouched] = React.useState(false);
   const baseAutoRef = React.useRef('');
   const bidAutoRef = React.useRef('');
@@ -466,6 +467,7 @@ export default function AgreementFlowPage({
       && boardState?.noticeTitle === (form.title || '')
       && boardState?.industryLabel === (form.industry || '')
       && boardState?.baseAmount === (form.baseAmount || '')
+      && boardState?.baseAmountMode === boardBaseAmountMode
       && boardState?.estimatedAmount === (form.estimatedPrice || '')
       && boardState?.noticeDate === (form.noticeDate || '')
       && boardState?.bidDeadline === (form.bidDeadline || '')
@@ -485,6 +487,7 @@ export default function AgreementFlowPage({
       noticeDate: form.noticeDate || '',
       industryLabel: form.industry || '',
       baseAmount: form.baseAmount || '',
+      baseAmountMode: boardBaseAmountMode,
       estimatedAmount: form.estimatedPrice || '',
       bidDeadline: form.bidDeadline || '',
       regionDutyRate: form.regionDutyRate || '',
@@ -503,6 +506,8 @@ export default function AgreementFlowPage({
     boardState?.noticeTitle,
     boardState?.industryLabel,
     boardState?.baseAmount,
+    boardState?.baseAmountMode,
+    boardBaseAmountMode,
     boardState?.estimatedAmount,
     boardState?.noticeDate,
     boardState?.bidDeadline,
@@ -718,6 +723,7 @@ export default function AgreementFlowPage({
       noticeTitle: form.title || '',
       industryLabel: form.industry || '',
       baseAmount: form.baseAmount || '',
+      baseAmountMode: boardBaseAmountMode,
       estimatedAmount: form.estimatedPrice || '',
       bidAmount: usesBidAmountCriteria ? (form.bidAmount || '') : '',
       bidAmountMode: usesBidAmountCriteria ? (form.bidAmountMode || 'auto') : 'auto',
@@ -731,7 +737,7 @@ export default function AgreementFlowPage({
       entryMode,
       inlineMode: false,
     });
-  }, [openBoard, dutyRegions, form.teamSizeMax, resolvedOwnerId, currentFileType, activeMenuKey, form.noticeNo, form.title, form.industry, form.baseAmount, form.estimatedPrice, form.bidAmount, form.bidAmountMode, form.aValue, isPPS, usesBidAmountCriteria, form.ratioBaseAmount, form.bidRate, form.adjustmentRate, form.bidDeadline, form.regionDutyRate, form.entryQualificationAmount, entryMode]);
+  }, [openBoard, dutyRegions, form.teamSizeMax, resolvedOwnerId, currentFileType, activeMenuKey, form.noticeNo, form.title, form.industry, form.baseAmount, boardBaseAmountMode, form.estimatedPrice, form.bidAmount, form.bidAmountMode, form.aValue, isPPS, usesBidAmountCriteria, form.ratioBaseAmount, form.bidRate, form.adjustmentRate, form.bidDeadline, form.regionDutyRate, form.entryQualificationAmount, entryMode]);
 
   return (
     <div className="app-shell">

@@ -914,6 +914,7 @@ export default function AgreementBoardWindow({
   entryAmount = '',
   entryMode = 'ratio',
   baseAmount = '',
+  baseAmountMode = 'auto',
   estimatedAmount = '',
   bidAmount = '',
   bidAmountMode = 'auto',
@@ -1402,12 +1403,15 @@ export default function AgreementBoardWindow({
   }, [open]);
   const [editableBidAmount, setEditableBidAmount] = React.useState(bidAmount);
   const [excelCopying, setExcelCopying] = React.useState(false);
-  const noticeScope = `${ownerKeyUpper}/${selectedRangeKey}`;
-  const [manualBaseScope, setManualBaseScope] = React.useState(null);
-  const baseTouched = manualBaseScope === noticeScope;
   const [bidRateTouched, setBidRateTouched] = React.useState(false);
   const [adjustmentRateTouched, setAdjustmentRateTouched] = React.useState(false);
-  const baseAutoRef = React.useRef('');
+  const bidAutoConfig = React.useMemo(
+    () => resolveNoticeBidDefaults(ownerKeyUpper, selectedRangeKey),
+    [ownerKeyUpper, selectedRangeKey],
+  );
+  const { mode: resolvedBaseAmountMode, value: resolvedBaseAmount } = resolveNoticeBaseAmount({
+    estimatedAmount, baseAmount, baseAmountMode, baseMultiplier: bidAutoConfig?.baseMultiplier,
+  });
   const { notify, confirm, showLoading, hideLoading } = useFeedback();
   const confirmBoardAction = useBoardActionConfirmation(portalContainer);
   const searchTargetRef = React.useRef(null);
@@ -1691,6 +1695,7 @@ export default function AgreementBoardWindow({
     estimatedAmount,
     noticeDate,
     baseAmount,
+    baseAmountMode: resolvedBaseAmountMode,
     bidAmount: effectiveBidAmount,
     bidAmountMode,
     ratioBaseAmount,
@@ -2151,22 +2156,12 @@ export default function AgreementBoardWindow({
   }, [memoOpen]);
 
   React.useEffect(() => {
-    setManualBaseScope((scope) => scope === noticeScope ? scope : null);
-    baseAutoRef.current = '';
-  }, [noticeScope]);
-
-  React.useEffect(() => {
     if (ownerKeyUpper === 'LH' || usesBidAmountCriteria) return;
     setEditableBidAmount('');
     if ((bidAmount || '') !== '' || (bidAmountMode || 'auto') !== 'auto') {
       onUpdateBoard({ bidAmount: '', bidAmountMode: 'auto' });
     }
   }, [bidAmount, bidAmountMode, onUpdateBoard, ownerKeyUpper, usesBidAmountCriteria]);
-
-  const bidAutoConfig = React.useMemo(
-    () => resolveNoticeBidDefaults(ownerKeyUpper, selectedRangeKey),
-    [ownerKeyUpper, selectedRangeKey],
-  );
 
   React.useEffect(() => {
     if (!bidAutoConfig) return;
@@ -2189,14 +2184,8 @@ export default function AgreementBoardWindow({
   ]);
 
   React.useEffect(() => {
-    if (!bidAutoConfig) return;
-    const { autoFormatted, value } = resolveNoticeBaseAmount({
-      estimatedAmount, baseAmount, baseMultiplier: bidAutoConfig.baseMultiplier,
-      lastAuto: baseAutoRef.current, baseTouched,
-    });
-    baseAutoRef.current = autoFormatted;
-    if (value !== baseAmount) onUpdateBoard({ baseAmount: value });
-  }, [bidAutoConfig, estimatedAmount, baseAmount, baseTouched, onUpdateBoard]);
+    if (resolvedBaseAmount !== baseAmount) onUpdateBoard({ baseAmount: resolvedBaseAmount });
+  }, [baseAmount, resolvedBaseAmount, onUpdateBoard]);
 
   React.useEffect(() => {
     if (!bidAutoConfig) return;
@@ -4287,7 +4276,6 @@ export default function AgreementBoardWindow({
     setCandidateDrawerQuery('');
     setMemoDraft('');
     setEditableBidAmount('');
-    setManualBaseScope(null);
     if (typeof onUpdateBoard === 'function') {
       onUpdateBoard({
         memoHtml: '',
@@ -4300,6 +4288,7 @@ export default function AgreementBoardWindow({
         industryLabel: '',
         estimatedAmount: '',
         baseAmount: '',
+        baseAmountMode: 'auto',
         bidAmount: '',
         ratioBaseAmount: '',
         bidRate: '',
@@ -5810,9 +5799,7 @@ export default function AgreementBoardWindow({
     ['지분', String(regionDutyRate ?? '').trim() ? formatPercentInput(regionDutyRate) : ''],
     ['실적만점금액', perfectPerformanceAmount > 0 ? `${formatAmount(Math.round(perfectPerformanceAmount))}원` : ''],
   ];
-  const saveNotice = (updates, manualBase) => {
-    const nextScope = `${String(updates.ownerId ?? ownerId).toUpperCase()}/${updates.rangeId ?? selectedRangeKey}`;
-    if (manualBase !== undefined) setManualBaseScope(manualBase ? nextScope : null);
+  const saveNotice = (updates) => {
     if ('bidRate' in updates) setBidRateTouched(Boolean(String(updates.bidRate).trim()));
     if ('adjustmentRate' in updates) setAdjustmentRateTouched(Boolean(String(updates.adjustmentRate).trim()));
     if (Object.keys(updates).length > 0) onUpdateBoard(updates);
@@ -5851,12 +5838,11 @@ export default function AgreementBoardWindow({
           initialNotice={{
             ownerId, rangeId: selectedRangeKey, fileType, industryLabel, splitIndustryLabel,
             noticeNo, noticeTitle, noticeDate, bidDeadline, estimatedAmount, baseAmount, ratioBaseAmount,
+            baseAmountMode: resolvedBaseAmountMode,
             bidAmount, bidAmountMode, adjustmentRate, bidRate, netCostAmount, aValue, netCostBonusOverride,
             entryAmount, entryMode: entryModeResolved, splitEntryAmount,
             participantLimit: safeParticipantLimit, dutyRegions: safeDutyRegions, regionDutyRate,
           }}
-          baseTouched={baseTouched}
-          lastAutoBase={baseAutoRef.current}
           onSave={saveNotice}
           onClose={closeNoticeWindow}
         />,
@@ -6887,8 +6873,6 @@ export default function AgreementBoardWindow({
         if (loaded) {
           clearSelectedGroups();
           closeNoticeWindow();
-          setManualBaseScope(null);
-          baseAutoRef.current = '';
           setBidRateTouched(false);
           setAdjustmentRateTouched(false);
         }

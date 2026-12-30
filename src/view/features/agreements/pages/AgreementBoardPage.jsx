@@ -133,6 +133,7 @@ export default function AgreementBoardPage() {
             entryAmount={boardState.entryAmount || ''}
             entryMode={boardState.entryMode || 'ratio'}
             baseAmount={boardState.baseAmount || ''}
+            baseAmountMode={boardState.baseAmountMode}
             estimatedAmount={boardState.estimatedAmount || ''}
             bidAmount={boardState.bidAmount || ''}
             bidAmountMode={boardState.bidAmountMode || 'auto'}
